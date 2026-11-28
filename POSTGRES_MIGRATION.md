@@ -488,3 +488,33 @@ regression covers a pending Colmex response without blocking main asset controls
 After publication, verify exact-SHA checks, Pages manifest, Overview coverage,
 Backtests sorting/paging, Assets/Colmex readiness and unchanged Logs behavior.
 Rollback UI first, then restore the saved dispatcher definition if needed.
+
+### Colmex section loading (2026-11-28)
+
+Apply `cloud/colmex-read-performance.sql` after the existing Colmex/runtime
+migrations, then deploy the corresponding UI. It locates the current Colmex
+wrapper in the API chain and adds the read-only `?view=requests` projection.
+Back up that function's definition before applying. Reapplication is safe;
+missing or ambiguous dispatcher anchors fail closed. No service restart is needed.
+
+The compact response retains the current user's revision/requests, feed freshness,
+selectable forex catalogue, terminal collection status, owner-disabled symbols
+and Colmex coverage. Ordinary reads and all writes retain their original response
+and validation. There is no new cache, privilege, locking or alert behavior.
+The UI starts Colmex before awaiting Assets and keeps its independent loading and
+error display. The existing local/legacy endpoint remains supported.
+
+Read-only production diagnosis: Colmex status SELECT 0.027 ms; no advisory lock
+wait observed. The previous UI serialized Assets then Colmex, and downloaded
+107,266 bytes of all-provider coverage although Colmex needed 7,242 bytes.
+The feed + coverage JSON measured 138,399 bytes before versus 10,715 bytes with
+the compact projection (92% smaller), excluding the small per-user envelope.
+Browser network tracing is unavailable in this session; these are database/body
+measurements, not an isolated authenticated HTTP benchmark. Verify live readiness
+after approval/deployment; the earlier 1.47-second measurement was navigation to
+Colmex readiness, including the preceding Assets request.
+
+Validation includes compact/full visible-data parity, per-user privacy,
+unsupported-pair rejection, both response orderings (slow Colmex / slow Assets),
+Clerk compact-route selection, and existing stale-feed/request validation tests.
+Rollback UI first, then restore the backed-up Colmex wrapper definition.

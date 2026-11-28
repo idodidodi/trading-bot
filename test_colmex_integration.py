@@ -26,11 +26,29 @@ class ColmexRequests(PostgresTestCase):
             for user in (VIEWER,OUTSIDER):db.execute('INSERT INTO auth.users VALUES(%s) ON CONFLICT DO NOTHING',(user,))
             db.execute("INSERT INTO public.dashboard_members(installation,user_id,role) VALUES(%s,%s,'viewer') ON CONFLICT DO NOTHING",(INST,VIEWER))
             db.execute('INSERT INTO colmex_status VALUES(1,%s)',(json.dumps(dict(status='collecting',updated_at=time.time(),catalogue=[dict(symbol=s,export_supported=True,forex=s!='SPX500#') for s in ('EURUSD','GBPUSD','SPX500#')],reserved_symbols=['SPX500#'])),))
-    def api(self,user,body=None,inst=INST):
+    def api(self,user,body=None,inst=INST,operation="/api/colmex"):
         with self.store.connect() as db:
             db.execute("SELECT set_config('test.auth_uid',%s,true)",(user,))
             db.execute('SET LOCAL ROLE authenticated')
-            return db.execute("SELECT public.dashboard_api(%s,'/api/colmex',%s::jsonb)",(inst,json.dumps(body or {}))).fetchone()[0]
+            return db.execute("SELECT public.dashboard_api(%s,%s,%s::jsonb)",(inst,operation,json.dumps(body or {}))).fetchone()[0]
+    def test_compact_read_preserves_visible_data_and_private_requests(self):
+        self.api(VIEWER,dict(action='set',revision=0,symbols=['EURUSD']))
+        with self.store.connect() as db:
+            db.execute("INSERT INTO scanner_status(id,payload) VALUES(1,%s) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",(json.dumps(dict(coverage=[dict(provider='colmex',symbol='EURUSD',status='ready'),dict(provider='kraken',symbol='BTC',status='ready')])),))
+        full=self.api(VIEWER)
+        compact=self.api(VIEWER,operation='/api/colmex?view=requests')
+        self.assertEqual(compact['revision'],full['revision'])
+        self.assertEqual(compact['symbols'],['EURUSD'])
+        self.assertEqual(compact['note'],full['note'])
+        self.assertEqual(compact['coverage'],[r for r in full['coverage'] if r['provider']=='colmex'])
+        for key in ('status','updated_at','reason','owner_disabled_symbols'):
+            self.assertEqual(compact['feed'].get(key),full['feed'].get(key))
+        self.assertEqual([r['symbol'] for r in compact['feed']['catalogue']],['EURUSD','GBPUSD'])
+        self.assertEqual(self.api(OWNER,operation='/api/colmex?view=requests')['symbols'],[])
+        with self.assertRaises(Exception):self.api(OUTSIDER,operation='/api/colmex?view=requests')
+        # Compact display never relaxes validation, including on this URL.
+        with self.assertRaises(Exception):self.api(VIEWER,dict(action='set',revision=1,symbols=['SPX500#']),operation='/api/colmex?view=requests')
+
     def test_viewer_requests_are_private_and_union_is_deduplicated(self):
         self.api(OWNER,dict(action='set',revision=0,symbols=['EURUSD']))
         out=self.api(VIEWER,dict(action='set',revision=0,symbols=['EURUSD','GBPUSD']))

@@ -167,7 +167,7 @@ async function loadColmexRequests(parent){
  if(!online){section.append(node('p','Sign in to the hosted dashboard to manage your personal Colmex requests.'));return;}
  const loading=settingsLoading('Loading Colmex requests…');section.append(loading);
  try{
-  const value=await request('/api/colmex'),feed=value.feed||{},age=Date.now()/1000-Number(feed.updated_at||0);
+  const value=await request(clerkMode?'/api/colmex?view=requests':'/api/colmex'),feed=value.feed||{},age=Date.now()/1000-Number(feed.updated_at||0);
   const fresh=feed.status==='collecting'&&age>=-5&&age<=120;
   section.append(node('p',fresh?'Terminal connected · catalogue available':'Feed unavailable or stale · '+(feed.reason||'waiting for terminal update')),
    node('p','Choose up to 10 exact broker pairs. Requests are shared across subscribers; collection does not mean candles are ready to scan. Removing your request keeps pairs needed by others.'),
@@ -188,12 +188,12 @@ async function loadColmexRequests(parent){
   else section.append(node('p','Scanner readiness has not been checked yet.'));
  }catch(error){section.append(node('p','Colmex requests unavailable: '+error.message));}finally{loading.remove();}
 }
-async function loadAssets(savedAsset=null,savedNotice=''){const loading=settingsLoading('Loading assets…');content.replaceChildren(loading);try{state=await request('/api/assets');}finally{loading.remove();}content.replaceChildren();
+async function loadAssets(savedAsset=null,savedNotice=''){const loading=settingsLoading('Loading assets…');const colmex=node('div');content.replaceChildren(loading,colmex);void loadColmexRequests(colmex);try{state=await request('/api/assets');}finally{loading.remove();}content.replaceChildren();
  content.append(node('h2','Live assets'),node('p',`Configuration ${state.revision}; scanner applied ${state.applied_revision}. New tickers are disabled drafts until you configure their data feed.`));
  const form=node('form'),input=node('input');input.name='tickers';input.placeholder='NVDA, EURUSD, BTCUSD';input.required=true;input.maxLength=10000;form.append(input,node('button','Add tickers'));form.onsubmit=async e=>{e.preventDefault();await mutate({action:'bulk',tickers:input.value});};if(state.sync?.error)content.append(node('p','Sync: '+state.sync.error));
  if(!online&&state.configuration_conflict)content.append(button('Use online configuration',()=>mutate({action:'accept_online'})));
  if(!online&&state.conflicts)content.append(node('p',`${state.conflicts} sync conflicts retained for review. Pending local edits are preserved.`));
- const colmex=node('div');content.append(colmex);void loadColmexRequests(colmex);
+ content.append(colmex);
  content.append(form,node('p',`Candle timeframes are independent per asset. Polling interval: ${state.config.poll_seconds/3600} hours.`));
  if(state.config.weekly_stock_screen?.enabled){
   const stocks=state.weekly_stock_selection;

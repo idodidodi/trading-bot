@@ -20,7 +20,7 @@ const text=e=>[e.textContent,...e.children.map(c=>c instanceof Element?text(c):S
 function setup(settings,saveError=null,hosted=false){
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element('div'));return elements.get(id);};
  const requests=[];
- const context=vm.createContext({window:hosted?{DASHBOARD_CONFIG:{supabaseUrl:'https://test.invalid'}}:{},document:{createTextNode:text=>String(text),getElementById:get,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)},sessionStorage:{getItem:()=>null},location:{pathname:'/logs'},fetch:async(url,options)=>{
+ const context=vm.createContext({window:hosted==='clerk'?{DASHBOARD_CONFIG:{authProvider:'clerk'},createClerkDashboard:async()=>{}}:hosted?{DASHBOARD_CONFIG:{supabaseUrl:'https://test.invalid'}}:{},document:{createTextNode:text=>String(text),getElementById:get,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)},sessionStorage:{getItem:()=>null,removeItem(){}},location:{pathname:'/logs'},fetch:async(url,options)=>{
   const body=options.body?JSON.parse(options.body):null;requests.push({url,body});
   if(url==='/api/assets'){
    if(body?.action==='bulk'){settings={...settings,revision:settings.revision+1,config:{...settings.config,assets:[...settings.config.assets,{id:body.tickers,provider:'csv',enabled:false,timeframes:['daily']}]}};}
@@ -227,4 +227,19 @@ test('asset controls render while Colmex is pending, with its own loading state'
  await new Promise(resolve=>setImmediate(resolve));
  assert.doesNotMatch(text(get('content')),/Loading Colmex requests/);
  assert.match(text(get('content')),/Feed unavailable or stale/);
+});
+
+
+test('Colmex starts and renders before a slow Assets response completes',async()=>{
+ const {context,get}=setup(settings,null,'clerk');
+ context.fixture=settings;
+ vm.runInContext("var calls=[];request=async path=>{calls.push(path);return path==='/api/assets'?new Promise(resolve=>{finishAssets=resolve;}):{symbols:[],feed:{status:'collecting',updated_at:Date.now()/1000,catalogue:[]}}};var pendingAssets=loadAssets()",context);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(calls)',context)),['/api/colmex?view=requests','/api/assets']);
+ assert.match(text(get('content')),/Terminal connected/);
+ assert.match(text(get('content')),/Loading assets/);
+ assert.ok(descendants(get('content')).some(e=>e.textContent==='Save my requested pairs'));
+ await vm.runInContext('finishAssets(fixture);pendingAssets',context);
+ assert.ok(descendants(get('content')).some(e=>e.textContent==='Add tickers'));
+ assert.match(text(get('content')),/Terminal connected/);
 });
