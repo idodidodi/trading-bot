@@ -18,6 +18,20 @@ BEGIN
  THEN RAISE EXCEPTION 'Choose at least one supported scan strategy';END IF;
 END $$;
 REVOKE ALL ON FUNCTION public.dashboard_validate_scan_strategies(jsonb) FROM PUBLIC;
+-- Preserve later opt-in strategies when this migration is rerun.
+DO $$
+DECLARE definition text;
+BEGIN
+ definition:=pg_get_functiondef('public.dashboard_validate_scan_strategies(jsonb)'::regprocedure);
+ IF to_regclass('bot_runtime.candle_pattern_signals') IS NOT NULL THEN
+  definition:=replace(definition,$old$'ma-cross')$old$,$new$'candle-patterns','ma-cross')$new$);
+ END IF;
+ IF to_regclass('bot_runtime.trend_pin_bar_signals') IS NOT NULL THEN
+  definition:=replace(definition,$old$'ma-cross')$old$,$new$'trend-pin-bars','ma-cross')$new$);
+ END IF;
+ EXECUTE definition;
+END $$;
+
 
 CREATE OR REPLACE FUNCTION public.telegram_route_keys() RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
  SELECT ARRAY['general','other-signals','forex.rsi','forex.pin-bars','forex.rsi-pb','crypto.rsi','crypto.pin-bars','crypto.rsi-pb','stocks.rsi','stocks.pin-bars','stocks.rsi-pb','other.rsi','other.pin-bars','other.rsi-pb'];
@@ -35,7 +49,8 @@ BEGIN
    definition:=replace(definition,$old$k not in ('general',$old$,$new$k not in ('other-signals','general',$new$);
    EXECUTE definition;
    found:=true;
-  ELSIF position($new$k not in ('other-signals','general',$new$ IN definition)>0 THEN found:=true;
+  ELSIF position($new$k not in ('other-signals','general',$new$ IN definition)>0
+     OR position($new$k not in ('candle-patterns','other-signals','general',$new$ IN definition)>0 THEN found:=true;
   END IF;
  END LOOP;
  IF NOT found THEN RAISE EXCEPTION 'Telegram route validator not found';END IF;

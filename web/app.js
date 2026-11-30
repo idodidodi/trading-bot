@@ -132,9 +132,9 @@ async function openAssetManager(signal){
    const selected={};for(const f of assetFrames){const label=node('label',({monthly:'Monthly',weekly:'Weekly',daily:'Daily','4h':'4 hours','1h':'1 hour','30m':'30 minutes','15m':'15 minutes','5m':'5 minutes'})[f]),input=node('input');input.type='checkbox';input.value=f;input.checked=(asset.timeframes||settings.config.timeframes||defaultAssetFrames).includes(f);selected[f]=input;label.append(input);field.append(label);}
    form.append(field,node('p','Select one or more timeframes. Uncheck a timeframe to remove it, or replace it by selecting another. These settings apply to RSI and pin-bar strategies. SMA crosses and Momentum use daily candles.'));
    const strategyField=node('fieldset');strategyField.append(node('legend','Scan strategies'));
-   const strategyInputs={},strategyOptions=[['rsi','RSI divergence'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses']];
+   const strategyInputs={},strategyOptions=[['rsi','RSI divergence'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses'],['candle-patterns','Candle Patterns']];
    for(const [key,title] of strategyOptions){const label=node('label',title),input=node('input');input.type='checkbox';input.value=key;input.checked=(asset.scan_strategies||['rsi','pin-bars','rsi-pb','ma-cross']).includes(key);strategyInputs[key]=input;label.append(input);strategyField.append(label);}
-   form.append(strategyField,node('p','RSI and pin-bar strategies use the selected timeframes. SMA crosses always scan daily, even when daily is not selected above. Momentum is managed separately.'));
+   form.append(strategyField,node('p','RSI and pin-bar strategies use the selected timeframes. Candle Patterns uses selected 1h/4h frames. SMA crosses always scan daily, even when daily is not selected above. Momentum is managed separately.'));
    if(newAsset)form.append(node('p','Saving keeps this rotating selection in your permanent assets so its scanner settings persist.'));
    if(asset.provider==='csv')form.append(node('p','Each selected timeframe needs its own configured candle CSV file.'));
    const save=node('button','Save changes');save.type='submit';
@@ -202,9 +202,9 @@ async function loadAssets(savedAsset=null,savedNotice=''){state=await request('/
  }
  content.append(node('h3','Permanent portfolio'));
  const groups=new Map();for(const a of state.config.assets){const category=marketCategory(a);if(!groups.has(category)){const section=node('section');section.className='asset-group';section.append(node('h4',category));groups.set(category,section);}}for(const category of ['Stocks & ETFs','Forex','Futures','Crypto','Other assets'])if(groups.has(category))content.append(groups.get(category));
- for(const asset of state.config.assets){const scanStrategies=asset.scan_strategies||['rsi','pin-bars','rsi-pb','ma-cross'],strategyName=scanStrategies.map(s=>({'rsi':'RSI','pin-bars':'Pin-Bars','bb-pin-bars':'BB Pin-Bars','rsi-pb':'RSI + PB','ma-cross':'SMA crosses'})[s]).join(' + ');const warning=coverageWarning(asset),row=node('details'),summary=node('summary',`${asset.id}${asset.name?' · '+asset.name:''} · ${asset.enabled?'Enabled':'Disabled'} · ${strategyName} · ${(asset.timeframes||defaultAssetFrames).join(', ')}${warning?' · Data unavailable':''}`);row.className='asset-row'+(warning?' asset-unavailable':'');row.append(summary);summary.title=warning;row.ontoggle=()=>row.classList.toggle('selected-row',row.open);const field=node('fieldset');if(warning){const note=node('p',warning);note.className='error';field.append(note);}
+ for(const asset of state.config.assets){const scanStrategies=asset.scan_strategies||['rsi','pin-bars','rsi-pb','ma-cross'],strategyName=scanStrategies.map(s=>({'rsi':'RSI','pin-bars':'Pin-Bars','bb-pin-bars':'BB Pin-Bars','rsi-pb':'RSI + PB','ma-cross':'SMA crosses','candle-patterns':'Candle Patterns'})[s]).join(' + ');const warning=coverageWarning(asset),row=node('details'),summary=node('summary',`${asset.id}${asset.name?' · '+asset.name:''} · ${asset.enabled?'Enabled':'Disabled'} · ${strategyName} · ${(asset.timeframes||defaultAssetFrames).join(', ')}${warning?' · Data unavailable':''}`);row.className='asset-row'+(warning?' asset-unavailable':'');row.append(summary);summary.title=warning;row.ontoggle=()=>row.classList.toggle('selected-row',row.open);const field=node('fieldset');if(warning){const note=node('p',warning);note.className='error';field.append(note);}
  const enabled=node('input');enabled.type='checkbox';enabled.checked=asset.enabled;const enablelabel=node('label','Scan enabled');enablelabel.append(enabled);field.append(enablelabel);
- const strategies={},strategyField=node('fieldset');strategyField.append(node('legend','Scan strategies'));for(const [key,title] of [['rsi','RSI divergence'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses']]){const input=node('input');input.type='checkbox';input.value=key;input.checked=scanStrategies.includes(key);input.setAttribute('aria-label',asset.id+' '+title);strategies[key]=input;const label=node('label',title);label.append(input);strategyField.append(label);}field.append(strategyField,node('p','RSI and pin bars use the selected timeframes. SMA crosses always use daily candles. Save asset to apply.'));
+ const strategies={},strategyField=node('fieldset');strategyField.append(node('legend','Scan strategies'));for(const [key,title] of [['rsi','RSI divergence'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses'],['candle-patterns','Candle Patterns']]){const input=node('input');input.type='checkbox';input.value=key;input.checked=scanStrategies.includes(key);input.setAttribute('aria-label',asset.id+' '+title);strategies[key]=input;const label=node('label',title);label.append(input);strategyField.append(label);}field.append(strategyField,node('p','RSI and pin bars use the selected timeframes. Candle Patterns uses selected 1h/4h frames. SMA crosses always use daily candles. Save asset to apply.'));
  const provider=node('select');for(const p of ['csv','twelvedata','kraken','oanda','tiingo','alpaca','fmp','yahoo','colmex']){const o=node('option',p==='csv'?'Candle CSV files':p==='kraken'?'Kraken spot':p==='oanda'?'OANDA forex':p==='tiingo'?'Tiingo FX / commodities':p==='alpaca'?'Alpaca US equities':p==='fmp'?'FMP cash indices':p==='colmex'?'Colmex MT4':p==='yahoo'?'Yahoo indices / futures (delayed)':'Twelve Data');o.value=p;provider.append(o);}provider.value=asset.provider;field.append(provider);
  const inputs={};for(const [key,title] of [['symbol','Provider symbol'],['exchange','Provider exchange'],['tradingview_symbol','TradingView exchange:ticker']]){const l=node('label',title),i=node('input');i.value=asset[key]||'';i.maxLength=100;inputs[key]=i;l.append(i);field.append(l);}
  const confirmed=node('input');confirmed.type='checkbox';confirmed.checked=asset.feed_confirmed===true;const cl=node('label','I verified this provider feed');cl.append(confirmed);field.append(cl);
@@ -240,8 +240,9 @@ function selectionTable(headers,rows,ids){const grid=table(headers,rows);for(con
 let page=0,showArchived=false;
 const backtestSort={key:'confirmed_at',order:'asc'};
 const strategyViews={live:'rsi',backtest:'rsi'};
-function strategySelector(source){const label=node('label','Strategy '),select=node('select');select.setAttribute('aria-label','Strategy view');for(const [key,name] of [['rsi','RSI divergence'],['momentum','Daily momentum'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses']]){if(key==='ma-cross'&&source!=='live')continue;const option=node('option',name);option.value=key;select.append(option);}select.value=strategyViews[source];select.onchange=()=>{strategyViews[source]=select.value;page=0;if(source==='backtest'){csvReportId=null;csvPage=0;}findings(source).catch(e=>message(e.message,true));};label.append(select);return label;}
+function strategySelector(source){const label=node('label','Strategy '),select=node('select');select.setAttribute('aria-label','Strategy view');for(const [key,name] of [['rsi','RSI divergence'],['momentum','Daily momentum'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses'],['candle-patterns','Candle Patterns']]){if(['ma-cross','candle-patterns'].includes(key)&&source!=='live')continue;const option=node('option',name);option.value=key;select.append(option);}select.value=strategyViews[source];select.onchange=()=>{strategyViews[source]=select.value;page=0;if(source==='backtest'){csvReportId=null;csvPage=0;}findings(source).catch(e=>message(e.message,true));};label.append(select);return label;}
 async function findings(source){
+ if(source==='live'&&strategyViews.live==='candle-patterns')return candlePatternFindings();
  if(['pin-bars','bb-pin-bars','rsi-pb','ma-cross'].includes(strategyViews[source]))return source==='live'?pinBarFindings(strategyViews[source]):csvBacktestFindings(strategyViews[source]);
  if(strategyViews[source]==='momentum')return momentumFindings(source);
  const result=await request(`/api/findings?source=${source}&page=${page}&archived=${showArchived}${source==='backtest'?`&sort=${backtestSort.key}&order=${backtestSort.order}`:''}`);if(strategyViews[source]!=='rsi')return;content.replaceChildren(node('h2',source==='live'?'Signal workspace':'Historical research'));
@@ -494,7 +495,8 @@ async function telegramRoutingControls(panel,isCurrent){
   let value=await request('/api/telegram-routing');if(!isCurrent())return;
   const inputs={},status=node('p');
   section.append(node('p',online?'Save group chat IDs here. Scanners refresh automatically; blank market categories use General. Other Signals is dedicated and must have its own destination.':'Cached cloud routing. Edit destinations in the online dashboard Settings.'));
-  for(const [key,label] of [['general','General'],['other-signals','Other Signals'],...['forex','crypto','stocks','other'].flatMap(m=>[['rsi','RSI'],['pin-bars','Pin Bars'],['rsi-pb','RSI + PB']].map(([s,label])=>[m+'.'+s,m[0].toUpperCase()+m.slice(1)+' · '+label]))]){
+  section.append(node('p','Candle Patterns sends only to its dedicated new group. Leave its chat ID blank to disable delivery; these alerts never use General, Other Signals, market groups or personal groups. Connecting the group starts with new confirmations, without replaying earlier findings.'));
+  for(const [key,label] of [['general','General'],['other-signals','Other Signals'],['candle-patterns','Candle Patterns — new group'],...['forex','crypto','stocks','other'].flatMap(m=>[['rsi','RSI'],['pin-bars','Pin Bars'],['rsi-pb','RSI + PB']].map(([s,label])=>[m+'.'+s,m[0].toUpperCase()+m.slice(1)+' · '+label]))]){
    const row=node('label',label+' '),input=node('input');input.type='text';input.value=value.routes[key]||'';input.placeholder='-100…';input.disabled=!value.editable;input.setAttribute('aria-label',label+' chat ID');inputs[key]=input;row.append(input);section.append(row);
   }
   if(value.editable){
@@ -691,6 +693,44 @@ async function momentumFindings(source){
  })));if(!signals.length)panel.append(node('p','No momentum signals available. Review the daily result and coverage.'));}
  market.onchange=render;render();
  if(source==='live'&&latest){const details=node('details');details.append(node('summary','Momentum scan coverage'),table(['Market','Asset','Status','Details'],latest.coverage.map(r=>[r.market,r.symbol||'Broad universe',r.status,r.reason||(r.eligible!=null?`${r.eligible} eligible histories`:r.candles?`${r.candles} closed daily candles`:'')])));content.append(details);}
+}
+
+function candlePatternLabel(signal){
+ const names=Array.isArray(signal.pattern_names)?signal.pattern_names.filter(Boolean):[];
+ return names.join(' + ')||signal.pattern_name||'Unnamed pattern';
+}
+function candlePatternEvidence(signal){
+ const price=value=>Number.isFinite(value)?String(value):'Unavailable';
+ const context=signal.context||{},higher=signal.higher_timeframe_context||{};
+ const kind={pattern_break:'Pattern high/low break',breakout_hold:'Breakout held',structure_break:'Prior swing structure break'}[signal.confirmation_kind]||'Awaiting confirmation';
+ const setup={pullback_continuation:'Pullback continuation',breakout_continuation:'Breakout continuation',reversal:'Reversal setup'}[signal.setup_type]||'Setup';
+ const details=node('details');details.append(node('summary',setup),
+  node('p',`Prior trend: ${context.trend||'unavailable'} · EMA alignment: ${context.ema_alignment||'unavailable'}`),
+  node('p',`${kind} · confirmation level: ${price(signal.confirmation_level)} · invalidation level: ${price(signal.invalidation_level)}`),
+  node('p',`Setup OHLC: ${price(signal.open)} / ${price(signal.high)} / ${price(signal.low)} / ${price(signal.close)} · prior ATR: ${price(signal.atr)}`),
+  node('p',`Pattern completed: ${signal.pattern_closed_at?displayTime(signal.pattern_closed_at):'Unavailable'} (Israel time)`),
+  node('p',`Higher timeframe: ${higher.timeframe||'unavailable'} · ${higher.trend||'unavailable'}`),
+  node('p',`Source: ${signal.source||'Unavailable'} · version: ${signal.version||'Unavailable'}`));
+ if(signal.confirmation_at)details.append(node('p','Confirmed: '+displayTime(signal.confirmation_at)+' (Israel time)'));
+ return details;
+}
+async function candlePatternFindings(){
+ const strategy='candle-patterns';
+ content.replaceChildren(node('h2','Loading Candle Patterns…'),strategySelector('live'));
+ const data=await request('/api/candle-patterns?page='+page);if(strategyViews.live!==strategy)return;
+ content.replaceChildren(node('h2','Candle Patterns'),strategySelector('live'));
+ content.append(node('p','Hammer, Shooting Star, Bullish/Bearish Engulfing and Strong Bullish/Bearish Candle · completed 1h/4h candles. Each row records a setup lifecycle event; a candidate is not a confirmed reversal.'));
+ content.append(node('p','Telegram uses the dedicated Candle Patterns group only. Delivery stays off until its chat ID is set in Settings → Telegram groups. Earlier findings are not replayed.'));
+ content.append(node('p',data.scanned_at?'Latest scan: '+displayTime(data.scanned_at)+' (Israel time)':'Awaiting the first scan. Enable Candle Patterns for an asset and select 1h or 4h.'));
+ const rows=(data.signals||[]).map(s=>{
+  const stage=s.stage||s.status||'candidate',kind=s.confirmation_kind;
+  const label=stage==='confirmed'?(kind==='structure_break'?'Structure break confirmed':'Follow-through confirmed'):({candidate:'Candidate — awaiting confirmation',invalidated:'Invalidated',expired:'Expired'})[stage]||stage;
+  return [s.symbol,s.timeframe,s.direction?.toUpperCase()||'—',candlePatternLabel(s),label,s.event_at||s.confirmed_at?displayTime(s.event_at||s.confirmed_at):'—',candlePatternEvidence(s),manageAssetButton(s)];
+ });
+ content.append(table(['Asset','Timeframe','Direction','Pattern name','Stage','Event time (Israel)','Evidence','Actions'],rows));
+ if(!rows.length)content.append(node('p','No new candle-pattern events recorded. The first successful scan establishes a baseline.'));
+ const nav=node('div');if(page>0)nav.append(button('Previous',()=>{page--;findings('live').catch(e=>message(e.message,true));}));if(data.has_more)nav.append(button('Next',()=>{page++;findings('live').catch(e=>message(e.message,true));}));content.append(nav);
+ content.append(node('h3','Candle Patterns coverage'),table(['Asset','Timeframe','Provider','Status','Latest candle','Details'],(data.coverage||[]).map(r=>[r.asset,r.timeframe,r.provider,r.check_state||r.status,r.last_closed_at?displayTime(r.last_closed_at):'—',r.reason||`${r.candles||0} closed candles · ${r.new_signals||0} new events`])));
 }
 
 async function pinBarFindings(strategy='pin-bars'){

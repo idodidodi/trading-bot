@@ -10,7 +10,7 @@ SUPPORTED_TIMEFRAMES = DEFAULTS + ['1h', *LOWER_TIMEFRAMES]
 LIMIT = 100
 PROVIDERS = ('csv', 'twelvedata', 'kraken', 'oanda', 'tiingo', 'alpaca', 'fmp', 'yahoo', 'colmex')
 SCAN_STRATEGIES = ['rsi', 'pin-bars', 'rsi-pb', 'ma-cross']
-SUPPORTED_SCAN_STRATEGIES = SCAN_STRATEGIES + ['bb-pin-bars']
+SUPPORTED_SCAN_STRATEGIES = SCAN_STRATEGIES + ['bb-pin-bars', 'candle-patterns']
 TOKEN = re.compile(r'[A-Za-z0-9#_^=:.!/\-]{1,100}')
 
 
@@ -190,7 +190,7 @@ def for_timeframe(asset, timeframe):
     if feed['provider'] == 'alpaca':
         from alpaca_feed import fallback_asset, supported
         if supported(asset):
-            feed = fallback_asset(asset)
+            feed = fallback_asset(asset, timeframe)
         if asset['provider'] == 'alpaca':
             feed['tradingview_symbol'] = asset.get('tradingview_symbol', '')
     if feed['provider'] == 'kraken':
@@ -257,6 +257,8 @@ def change(store, body):
         else:raise ValueError('Invalid asset operation')
         from rsi_pb import cancel_changed
         cancel_changed(db,old_assets,config)
+        from candle_pattern_runtime import cancel_changed as cancel_patterns
+        cancel_patterns(db, old_assets, config)
         payload=json.dumps(config);revision=row[0]+1
         db.execute('UPDATE managed_config SET revision=%s,payload=%s WHERE id=1',(revision,payload))
         db.execute('INSERT INTO config_history VALUES(%s,%s,%s)',(revision,payload,time.time()))

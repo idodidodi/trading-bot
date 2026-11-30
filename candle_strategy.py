@@ -20,6 +20,10 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
         return dict(status='unavailable', reason='Latest closed candle is older than the configured freshness limit')
     source = f"{asset['provider']}:{asset.get('exchange') or 'configured'}:{asset.get('symbol') or asset['id']}"
     feed = f"{asset['id']}@{source}@{rules['version']}"
+    if engine.STRATEGY == 'candle-patterns':
+        # A configuration edit starts a fresh observation baseline. Re-enabling
+        # this optional strategy must never replay its disabled interval.
+        feed += '@frame:' + timeframe + '@selection:' + str(asset.get('_pattern_config_revision'))
     matches = engine.detect(candles, rules, source, asset['id'], timeframe)
     with store.connect() as db:
         initialize(db, engine)
@@ -31,6 +35,9 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
             return dict(status='unavailable', reason='Polling gap exceeds available history; supply candle backfill')
         if selection_start is not None:
             cutoff = max(cutoff, selection_start)
+        if engine.STRATEGY == 'candle-patterns':
+            from candle_pattern_runtime import reconcile
+            matches = reconcile(db, matches, candles, feed, cutoff)
         new = 0
         for signal in matches:
             if signal['confirmed_at'] <= cutoff:
@@ -42,14 +49,24 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                 from pinbar_chart import snapshot
                 signal['chart_candles'] = snapshot(candles, signal['candle_at'])
             identity = [feed, timeframe, signal['direction'], signal['candle_at']]
+            if engine.STRATEGY == 'candle-patterns':
+                identity.append(signal['event_id'])
+                from candle_pattern_runtime import enrich_context
+                signal = enrich_context(db, signal, asset, rules) | dict(scan_feed=feed)
             key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
             inserted = db.execute(f'INSERT INTO {engine.TABLE_PREFIX}_signals VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',
                                   (key,signal['confirmed_at'],json.dumps(signal))).rowcount
             new += inserted
-            if inserted:
+            if inserted and engine.STRATEGY != 'candle-patterns':
                 from signal_service import publish
                 publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
             if inserted and not catchup:
+                if engine.STRATEGY == 'candle-patterns':
+                    from telegram_routing import remember_candle_pattern
+                    if signal['stage'] != 'confirmed' or not remember_candle_pattern(
+                            db, 'notification:' + engine.STRATEGY + ':' + key,
+                            asset.get('market') or 'unknown'):
+                        continue
                 from telegram_routing import remember
                 remember(db, 'notification:' + engine.STRATEGY + ':' + key, asset.get('market') or 'unknown', engine.STRATEGY)
                 db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING',

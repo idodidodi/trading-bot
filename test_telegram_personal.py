@@ -112,6 +112,7 @@ class OriginalGroupTests(unittest.TestCase):
     @patch('telegram_delivery.deliver',return_value='sent')
     @patch('telegram_routing.select',return_value=('-12','-12'))
     @patch('telegram_personal.deliver_personal')
+    @patch('telegram_routing.is_candle_pattern_event', new=lambda *a, **k: False)
     def test_shared_button_flag_wraps_only_new_routed_sends(self,personal,select,deliver):
         from telegram_routing import deliver_routed
         sender=Mock();store=Mock()
@@ -126,6 +127,7 @@ class DemoDestinationTests(unittest.TestCase):
     @patch('telegram_personal.deliver_personal')
     @patch('telegram_routing.select',return_value=('123','123'))
     @patch('telegram_delivery.deliver',return_value='sent')
+    @patch('telegram_routing.is_candle_pattern_event', new=lambda *a, **k: False)
     def test_explicit_demo_does_not_fan_out_to_personal_groups(self,deliver,select,personal):
         from telegram_routing import deliver_routed
         store=Mock();sender=Mock()

@@ -54,18 +54,22 @@ class PortfolioTests(unittest.TestCase):
             self.assertEqual(deliver.call_count, len(portfolio.TABLES))
 
     def test_portfolio_failure_still_attempts_existing_groups(self):
-        with patch('telegram_portfolio.deliver_portfolio', side_effect=RuntimeError('offline')), \
+        with patch('telegram_routing.is_candle_pattern_event', return_value=False), \
+                patch('telegram_portfolio.deliver_portfolio', side_effect=RuntimeError('offline')), \
                 patch('telegram_routing.select', return_value=('-1', '-1')), \
                 patch('telegram_delivery.deliver', return_value='sent') as shared, \
                 patch('telegram_personal.deliver_personal') as personal, \
-                patch('telegram_checklist.group_dismissal_enabled', return_value=False):
+                patch('telegram_checklist.group_dismissal_enabled', return_value=False), \
+                patch('telegram_asset_subscriptions.deliver_subscriptions'), \
+                patch('near_alerts.allows_destination', return_value=True):
             with self.assertRaises(DeliveryPending):
                 routing.deliver_routed(Mock(), 'token', '-1', 'text', 'divergence:test', Mock())
             shared.assert_called_once()
             personal.assert_called_once()
 
     def test_worker_ownership_failure_propagates(self):
-        with patch('telegram_portfolio.deliver_portfolio', side_effect=WorkerOwned('owned')), \
+        with patch('telegram_routing.is_candle_pattern_event', return_value=False), \
+                patch('telegram_portfolio.deliver_portfolio', side_effect=WorkerOwned('owned')), \
                 patch('telegram_routing.select') as select:
             with self.assertRaises(WorkerOwned):
                 routing.deliver_routed(Mock(), 'token', '-1', 'text', 'divergence:test', Mock())

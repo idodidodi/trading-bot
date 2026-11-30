@@ -229,6 +229,9 @@ def fetch_twelve_data(asset, timeframe):
         raise ValueError('Confirm exact provider symbol/feed in scanner.json first')
     params = dict(symbol=asset['symbol'], interval=TIMEFRAMES[timeframe], outputsize=500,
                   timezone='UTC', order='ASC', apikey=key)
+    from market_calendar import is_stock
+    if is_stock(asset):
+        params['prepost'] = 'false'
     if asset.get('exchange'):
         params['exchange'] = asset['exchange']
     # Errors are sanitized by scan_once; never print the URL containing the API key.
@@ -251,6 +254,16 @@ def fetch_twelve_data(asset, timeframe):
         start = datetime.fromisoformat(row['datetime']).replace(tzinfo=timezone.utc)
         # Conservative calendar cutoff, NOT a claim about the exchange's closing bell.
         end = interval_end(start, timeframe)
+        if is_stock(asset) and timeframe in ('1h', '4h'):
+            from stock_rth import session, FRAMES as RTH_FRAMES
+            from market_calendar import NY, stock_trading_day
+            day = start.astimezone(NY).date()
+            opening, closing = session(day)
+            start_ms = int(start.timestamp()*1000)
+            if (not stock_trading_day(day) or not opening <= start_ms < closing
+                    or (start_ms-opening) % RTH_FRAMES[timeframe]):
+                raise ValueError('Stock provider returned a candle not aligned to the RTH opening')
+            end = datetime.fromtimestamp(min(start_ms+RTH_FRAMES[timeframe], closing)/1000, timezone.utc)
         candles.append(Candle(int(start.timestamp() * 1000), int(end.timestamp() * 1000),
                               *(float(row[k]) for k in ('open', 'high', 'low', 'close'))))
     return normalize_provider_candles(candles)
@@ -270,9 +283,11 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
     import pin_bars
     import bb_pin_bars
     import ma_cross
+    import candle_patterns
     import rsi_pb
     pin_rules = pin_bars.load_rules()
     cross_rules = ma_cross.load_rules()
+    pattern_rules = candle_patterns.load_rules()
     bb_rules = bb_pin_bars.load_rules()
     combined_rules = rsi_pb.load_rules(rules)
     from shared_kraken import fetch as shared_kraken_fetch
@@ -363,6 +378,8 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
             strategies = [s for s in strategies if timeframe in configured_asset.get('strategy_timeframes', {}).get(s, scan_frames)]
             if timeframe != 'daily':
                 strategies = [s for s in strategies if s != 'ma-cross']
+            if timeframe not in pattern_rules['timeframes']:
+                strategies = [s for s in strategies if s != 'candle-patterns']
             strategies,resumes=near_plan(store,near_demand,asset,timeframe,strategies,now)
             asset=asset | {'_resume':resumes}
             if not strategies:
@@ -388,7 +405,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                 coverage.append(row|dict(status='weekday only',reason='Stock scans paused Saturday/Sunday',checked_at=now,next_close_at=next_scan(now)))
                 continue
             from scan_schedule import identity, saved, save, next_due, provider_lag
-            schedule_key=identity(asset | dict(scan_strategies=strategies,_resume=resumes),timeframe,signal_rules | dict(skill_hash=signal_rules['skill_hash'] + pin_rules['version'] + bb_rules['version'] + combined_rules['version'] + cross_rules['version']))
+            schedule_key=identity(asset | dict(scan_strategies=strategies,_resume=resumes),timeframe,signal_rules | dict(skill_hash=signal_rules['skill_hash'] + pin_rules['version'] + bb_rules['version'] + combined_rules['version'] + cross_rules['version'] + (pattern_rules['version'] + str(config_revision) if 'candle-patterns' in strategies else '')))
             previous=saved(store,schedule_key,now)
             if previous:
                 coverage.append(previous)
@@ -414,7 +431,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                     from alpaca_feed import supported, fallback_asset, fetch_alpaca
                     if not config.get('alpaca_rate_limit_fallback', True) or not supported(asset):
                         raise
-                    asset = fallback_asset(asset)
+                    asset = fallback_asset(asset, timeframe)
                     row.update(provider='alpaca', exchange=asset['exchange'], fallback_from='twelvedata',
                                fallback_reason='Twelve Data quota reached')
                     raw = fetch_alpaca(asset, timeframe)
@@ -485,6 +502,18 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                     if asset.get('weekly_screen_selected'):
                         selection_start = asset.get('weekly_screen_since',asset['weekly_screen_week_start'])
                     row['ma_cross'] = ma_cross.scan(store, asset, timeframe, candles, cross_rules, now, selection_start, catchup=bool(catchup))
+                if 'candle-patterns' not in strategies:
+                    row['candle_patterns'] = dict(status='disabled', reason='Candle Patterns scanning disabled for this asset')
+                elif is_stock(asset) and candles and candles[-1].close < MIN_PRICE:
+                    row['candle_patterns'] = dict(status='excluded', reason='Stock below $5 minimum')
+                else:
+                    selection_start = selection['starts_at'] if asset.get('daily_selected') and selection and not catchup else None
+                    if asset.get('weekly_screen_selected'):
+                        selection_start = asset.get('weekly_screen_since', asset['weekly_screen_week_start'])
+                    pattern_asset = asset | dict(_pattern_config_revision=config_revision,
+                                                 _pattern_context_asset=configured_asset)
+                    row['candle_patterns'] = candle_patterns.scan(store, pattern_asset, timeframe, candles,
+                        pattern_rules, now, selection_start, catchup=bool(catchup))
                 if is_stock(asset) and candles and candles[-1].close<MIN_PRICE:
                     row.update(status='excluded',candles=len(candles),reason='Stock below $5 minimum; no signals generated')
                 elif 'rsi' not in strategies:
@@ -499,7 +528,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                                 publish(db,'rsi',finding | dict(market=asset.get('market','unknown')))
                             reconcile_provisional(db,source,timeframe,candles,rules)
                     # Top-level counts belong to RSI; Pin-Bars counts stay nested.
-                    primary = row['trend_pin_bars'] if 'trend-pin-bars' in strategies else row['pin_bars'] if 'pin-bars' in strategies else row['bb_pin_bars'] if 'bb-pin-bars' in strategies else row['rsi_pb'] if 'rsi-pb' in strategies else row['ma_cross']
+                    primary = row['trend_pin_bars'] if 'trend-pin-bars' in strategies else row['pin_bars'] if 'pin-bars' in strategies else row['bb_pin_bars'] if 'bb-pin-bars' in strategies else row['rsi_pb'] if 'rsi-pb' in strategies else row['ma_cross'] if 'ma-cross' in strategies else row['candle_patterns']
                     row.update({k: v for k, v in primary.items() if k not in ('new_signals', 'historical_matches')})
                     row.update(candles=len(candles), new_signals=0, historical_matches=0,
                                rsi_status='disabled')

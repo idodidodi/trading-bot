@@ -1,5 +1,99 @@
 # Telegram alert logic — canonical reference
 
+## Named Candle Patterns — local implementation, reviewed 2026-11-30
+
+This new `candle-patterns` strategy is opt-in per asset and supports completed
+1h/4h candles only. Existing asset selections, pin-bar strategies and Telegram
+groups are unchanged. No production installation, destination assignment, or
+historical profitability validation is claimed by this section.
+
+`candle_patterns.load_rules`, `_features`, `_shapes`, `_setup`, `detect` and
+`advance` define v1 qualification. At least 50 prior candles are required (51
+including a one-candle setup; 52 for engulfing). ATR(14) uses Wilder smoothing;
+EMA20/50 use the first close seed. Both baselines precede the entire pattern.
+Strict swing pivots need two candles on each side and become available only at
+the second right candle's close. The last two highs/lows define bullish/bearish
+structure; otherwise context is mixed and no setup qualifies. Breaching the
+protecting swing retires that trend until fresh directional pivots form. EMA
+alignment is supporting evidence, not an obligatory crossover.
+
+Named shapes and initial thresholds:
+- Hammer/Shooting Star: body >10% and <=35% of range; dominant wick >=2x body
+  and >=60% of range; opposite wick <=10%; range >=0.5x prior ATR. The preceding
+  three closes must contain two directional moves opposite the proposed signal.
+  This distinguishes a Hammer after a decline and Shooting Star after an advance;
+  Hanging Man/Inverted Hammer/Doji and Marubozu labels are not emitted in v1.
+- Bullish/Bearish Engulfing: opposite-colored bodies, complete body containment
+  with at least one strictly extended edge, new body >=0.5x prior ATR, and the
+  same preceding local-leg requirement before the two-candle pattern begins.
+- Strong Bullish/Bearish Candle: body >=70% of range, close within 20% of the
+  directional extreme, and range >=1.2x prior ATR. No Marubozu claim is made.
+
+A continuation pullback requires intact trend structure and a pattern range
+within 0.5x ATR of EMA20 or a previously broken swing level. A subsequent strict
+close beyond the pattern high/low confirms it within three candles. A strong
+trend-aligned candle beyond the previous 20-candle high/low instead requires the
+next candle to close beyond that frozen breakout level. An opposing Hammer,
+Shooting Star or Engulfing creates a reversal candidate: a strict close beyond
+the prior lower high/higher low confirms a structure break within six subsequent
+candles, including immediate confirmation if the completed pattern already
+crosses that level. This is rule confirmation, not a guarantee of a future trend.
+Any strict breach of the pattern's opposite extreme invalidates a pending setup;
+if the same candle also crosses the confirmation level, invalidation wins.
+Unconfirmed setups expire at their last eligible candle. Equality alone neither
+confirms nor invalidates. Overlapping same-direction patterns on the same final
+candle are grouped under one setup with all qualifying names.
+
+`candle_strategy.scan` and `candle_pattern_runtime.reconcile` persist immutable
+candidate/confirmed/invalidated/expired events in `candle_pattern_signals` and
+advance saved pending candidates from their original evidence. Rolling provider
+windows never replace a saved setup's ATR, trend context, levels or expiry.
+Pending setup reconciliation is isolated by asset, source, timeframe and configuration revision.
+Event identities distinguish lifecycle stages. The first scan, a rules-version
+change, or any managed asset-configuration revision establishes a fresh baseline;
+no disabled interval is replayed. Catch-up saves findings but does not queue
+alerts. Scanner coverage counts new lifecycle events, not just confirmations.
+Missing-history/freshness checks and existing market/stock eligibility remain.
+
+`candle_pattern_runtime.enrich_context` uses only already-cached completed 4h
+candles for 1h events and daily candles for 4h events, from the resolved higher
+feed and no later than the event time. At least 50 candles and a latest close no
+older than two higher-frame periods are required; otherwise it says unavailable.
+This adds no provider requests. Higher-frame context is informational and may
+remain unavailable when that frame is not scanned or the market is closed.
+
+**Dedicated Telegram group is not configured.** The optional owner route key is
+`candle-patterns`. Blank means findings only: confirmed events are not queued and
+are never replayed when a group is added later. Candidates, invalidations and
+expirations are dashboard-only; `candidate_alerts=false` is fixed in v1.
+`telegram_routing.remember_candle_pattern` pins the configured destination in the
+same transaction as queueing. `deliver_routed` checks confirmed stored evidence,
+current asset/strategy/frame/source eligibility and configuration revision; a
+missing or currently different destination suppresses pending delivery. It never
+falls back to General/Other Signals and bypasses portfolio, NEAR subscription,
+shared market and personal copies. No group ID is embedded in code/migration.
+The normal per-bot/destination/event ledger deduplicates retries; actual delivery
+failures retry through the existing queue. Telegram requests sound for these
+signal messages, still subject to Telegram/device settings. CLI route tests also
+refuse to infer a missing dedicated destination from General.
+
+`candle_patterns.message` puts the pattern name(s) on the second line, with
+continuation/reversal and stage, source/asset/timeframe, confirmation and
+invalidation levels, pattern/confirmation timestamps in Israel time and higher
+context. `web/app.js` exposes the opt-in strategy, named lifecycle view and a new
+owner-only Telegram group field; it creates no personal routing category.
+`dashboard_api.read` and `cloud/candle-patterns.sql` provide `/api/candle-patterns`.
+The idempotent SQL migration adds worker-owned tables/indexes and extends existing
+validators/dispatcher while preserving existing selections and permissions.
+The production-compatible integration deliberately does not publish these
+lifecycle events to automated execution subscribers.
+
+`candle_patterns.evaluate` provides descriptive 3/5/10-candle directional returns,
+maximum favorable/adverse movement and confirmation delay from the confirmation
+close, using complete horizons only. These are research measurements, not
+executable trade returns; no costs or profitability claims are inferred. Numeric
+thresholds still require evaluation on unseen market data before reliance.
+
 ## NEAR Kraken perpetual feed — locally verified, reviewed 2026-11-30
 
 Prepared switch (not yet deployed): the canonical asset `NEARUSD` uses Kraken

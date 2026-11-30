@@ -33,14 +33,15 @@ def main():
         if args.command == 'routes':
             print('Routing revision:', routing['revision'])
             for route in ROUTES:
-                print(f'{route}: {routes[route] or general or "not configured"}' + (' (General fallback)' if route != 'general' and not routes[route] else ''))
+                fallback = '' if route in ('other-signals', 'candle-patterns') else general
+                print(f'{route}: {routes[route] or fallback or "not configured"}' + (' (General fallback)' if route != 'general' and not routes[route] and fallback else ''))
             return
     token = os.environ.get('TELEGRAM_BOT_TOKEN', '')
     if not token:
         raise SystemExit('Add TELEGRAM_BOT_TOKEN to .env first.')
     if args.command == 'test' and (args.route or args.all):
         for route in ROUTES if args.all else [args.route]:
-            chat = routes[route] or general
+            chat = routes[route] or ('' if route in ('other-signals', 'candle-patterns') else general)
             if not chat:
                 raise SystemExit(f'No destination configured for {route}.')
             try:

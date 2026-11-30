@@ -244,6 +244,17 @@ def message(payload):
     def stamp(value):
         return datetime.fromtimestamp(value / 1000, ZoneInfo('Asia/Jerusalem')).strftime('%d %b %Y at %H:%M (Israel time)') if value else 'unavailable in saved finding'
     def candle_range(label, opened_at, closed_at):
+        # Alpaca daily bars are timestamped at NY midnight, not the opening bell.
+        # Use the session open for display only; retain the saved close (including
+        # shortened sessions) and leave detector timestamps/identities untouched.
+        if payload.get('timeframe') == 'daily' and payload.get('symbol', '').startswith('alpaca:'):
+            session = datetime.fromtimestamp(opened_at / 1000, ZoneInfo('America/New_York'))
+            opened = session.replace(hour=9, minute=30, second=0, microsecond=0).astimezone(ZoneInfo('Asia/Jerusalem'))
+            role = 'comparison' if label == 'Reference' else 'trigger'
+            end = (datetime.fromtimestamp(closed_at / 1000, ZoneInfo('Asia/Jerusalem')).strftime('%H:%M')
+                   if closed_at else 'close unavailable in saved finding')
+            return (f"{label} candle ({role}): {session:%d %b %Y}; "
+                    f"regular session {opened:%H:%M}–{end} (Israel time)")
         opened = datetime.fromtimestamp(opened_at / 1000, ZoneInfo('Asia/Jerusalem'))
         if closed_at:
             closed = datetime.fromtimestamp(closed_at / 1000, ZoneInfo('Asia/Jerusalem'))
@@ -357,7 +368,7 @@ def delivery_worker(store, token, chat_id, dry_run, stop):
             key,text,attempts=note
             try:
                 # Strategy alerts share RSI's sound policy, even overnight.
-                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:'))
+                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:', 'candle-patterns:'))
                 from pinbar_chart import notification_sender
                 send = send_telegram if current_dry_run else notification_sender(store, key, send_telegram)
                 outcome = 'dry-run' if current_dry_run else deliver_routed(store, token, chat_id, text, 'notification:' + key, send, silent=not is_signal and quiet_hours(), notification_key=key)
@@ -461,7 +472,7 @@ def handler_factory(store, rules, secret, dry_run, dashboard=False):
                 from local_settings import read
                 self.respond(200, read(store))
                 return
-            if route in ('/api/telegram-routing', '/api/assets', '/api/findings', '/api/momentum', '/api/pin-bars', '/api/bb-pin-bars', '/api/rsi-pb', '/api/ma-cross', '/api/csv-backtests', '/api/candles', '/api/followup', '/api/logs', '/api/backtests','/api/catchup','/api/updates','/api/versions','/api/stock-reports'):
+            if route in ('/api/telegram-routing', '/api/assets', '/api/findings', '/api/momentum', '/api/pin-bars', '/api/bb-pin-bars', '/api/rsi-pb', '/api/ma-cross', '/api/candle-patterns', '/api/csv-backtests', '/api/candles', '/api/followup', '/api/logs', '/api/backtests','/api/catchup','/api/updates','/api/versions','/api/stock-reports'):
                 from dashboard_api import read
                 try:
                     self.respond(200, read(store, self.path))

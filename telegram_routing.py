@@ -7,7 +7,44 @@ import urllib.request
 
 _cache_lock = RLock()
 
-ROUTES = ('general', 'other-signals',) + tuple(f'{m}.{s}' for m in ('forex', 'crypto', 'stocks', 'other') for s in ('rsi', 'pin-bars', 'rsi-pb'))
+ROUTES = ('general', 'other-signals', 'candle-patterns') + tuple(f'{m}.{s}' for m in ('forex', 'crypto', 'stocks', 'other') for s in ('rsi', 'pin-bars', 'rsi-pb'))
+
+
+class CandlePatternRouteUnavailable(RuntimeError):
+    """An unconfigured or changed dedicated route must never replay elsewhere."""
+
+
+def candle_pattern_event(event, payload=None, notification_key=None):
+    return ((notification_key or '').startswith('candle-patterns:')
+            or (event or '').startswith('notification:candle-patterns:')
+            or (payload or {}).get('strategy') == 'candle-patterns')
+
+
+def remember_candle_pattern(db, event, market):
+    """Snapshot the dedicated group at enqueue time; unset means findings only.
+
+    Call in the same transaction as the queue insert. No notification is retained
+    for later replay when the group is first configured.
+    """
+    initialize(db)
+    value = db.execute('SELECT bot_runtime.read_routes()').fetchone()[0]
+    chat = validate(value['routes'])['candle-patterns']
+    if not chat:
+        return False
+    row = db.execute('''INSERT INTO telegram_event_routes(event,market,strategy,chat,general)
+        VALUES(%s,%s,'candle-patterns',%s,'') ON CONFLICT(event) DO NOTHING
+        RETURNING chat''', (event,market,chat)).fetchone()
+    if row is None:
+        row = db.execute('SELECT chat FROM telegram_event_routes WHERE event=%s', (event,)).fetchone()
+    return row == (chat,)
+
+
+def is_candle_pattern_event(store, event, payload=None, notification_key=None):
+    if candle_pattern_event(event, payload, notification_key):
+        return True
+    with store.connect() as db:
+        row = db.execute('SELECT strategy FROM telegram_event_routes WHERE event=%s', (event,)).fetchone()
+    return row == ('candle-patterns',)
 
 
 def validate(routes):
@@ -67,6 +104,14 @@ def select(store, event, general, payload=None, notification_key=None, *, allow_
         initialize(db)
         db.execute('SELECT pg_advisory_xact_lock(714269001)')
         row = db.execute('SELECT market,strategy,chat,general FROM telegram_event_routes WHERE event=%s', (event,)).fetchone()
+        if candle_pattern_event(event, payload, notification_key) or (row and row[1] == 'candle-patterns'):
+            chat = routes['candle-patterns']
+            # Never trust an old shared-route cache or resolve pre-configuration
+            # history into a newly selected group. Only an enqueue-time snapshot
+            # matching the current dedicated route can be delivered.
+            if not chat or not row or row[1] != 'candle-patterns' or row[2] != chat or row[3] != '':
+                raise CandlePatternRouteUnavailable('Candle Patterns group is unset or changed; notification suppressed')
+            return chat, ''
         if row and row[2] is not None:
             return row[2], row[3]
         market, strategy = (row[0], row[1]) if row else (None, None)
@@ -110,6 +155,20 @@ def signal_timeframe(store, payload=None, notification_key=None):
 
 
 def deliver_routed(store, token, general, text, event, send, silent=False, payload=None, notification_key=None):
+    if is_candle_pattern_event(store, event, payload, notification_key):
+        # This strategy belongs exclusively to its new group. Do this before
+        # portfolio/subscription/personal delivery, including stale retries.
+        from candle_pattern_runtime import delivery_eligible
+        with store.connect() as db:
+            key = notification_key or (event[13:] if event.startswith('notification:') else '')
+            if not delivery_eligible(db, key):
+                return 'suppressed'
+        try:
+            chat, _ = select(store, event, general, payload, notification_key)
+        except CandlePatternRouteUnavailable:
+            return 'suppressed'
+        from telegram_delivery import deliver
+        return deliver(store, token, chat, text, event, send, silent=silent)
     from telegram_portfolio import deliver_portfolio
     from telegram_delivery import DeliveryPending
     from postgres_store import WorkerOwned, RETRYABLE
