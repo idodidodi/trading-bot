@@ -8,7 +8,9 @@ Last reviewed: 2026-11-30 (client display grouping only; prior sections retain t
 `web/app.js` (`signalDisplayKey`, `groupSignalRecords`, `filteredSignalPage`)
 groups live RSI, Pin-Bars, BB Pin-Bars, RSI + PB, SMA crosses and legacy momentum
 by strategy, provider/source, market, symbol, timeframe, direction, event candle,
-stage, divergence type, second pivot, pinbar direction and archive state.
+stage, second pivot, pinbar direction and archive state. Regular and hidden
+divergence comparisons for the same event share a top-level row; the heading
+lists the included types and each expanded RSI comparison identifies its type.
 Reference pivots and persisted IDs do not create separate top-level rows.
 Incomplete event identities remain separate. Historical research is unchanged.
 Server-filtered pages are fetched incrementally until the requested client page
