@@ -251,6 +251,9 @@ test('grouped RSI rows expand individual actions and survive tab changes without
  vm.runInContext("request=async()=>fixture;openCandle=(source,id)=>inspected.push(id);strategyViews.live='rsi'",context);
  await vm.runInContext("findings('live')",context);
  let all=descendants(get('content'));
+ const more=all.find(e=>e.tag==='button'&&e.textContent==='Show more');assert.ok(more);assert.equal(more.attrs['aria-expanded'],'false');
+ const extra=all.filter(e=>e.className==='signal-row-extra');assert.ok(extra.every(e=>e.hidden));more.onclick();assert.equal(more.textContent,'Show less');assert.ok(extra.every(e=>!e.hidden));
+ more.onclick();assert.equal(more.attrs['aria-expanded'],'false');assert.ok(extra.every(e=>e.hidden));more.onclick();
  assert.equal(all.filter(e=>e.tag==='button'&&e.textContent==='Inspect candles').length,1);
  const detail=all.find(e=>e.tag==='details'&&text(e).includes('3 reference comparisons'));
  assert.ok(detail);assert.match(text(get('content')),/BEARISH · Regular \+ Hidden/);detail.open=true;detail.ontoggle();assert.match(text(detail),/BEARISH · Hidden/);assert.match(text(detail),/BEARISH · Regular/);

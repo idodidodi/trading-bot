@@ -5,8 +5,10 @@ import {test} from 'node:test';
 
 test('Pin-Bars strategy selection renders independent evidence, coverage and pages',async()=>{
  class Element {
-  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.textContent='';}
-  append(...children){this.children.push(...children);}
+  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.textContent='';this.classList={add(){}};}
+  append(...children){this.children.push(...children);for(const child of children)if(child instanceof Element)child.parentNode=this;}
+  prepend(...children){this.children.unshift(...children);for(const child of children)if(child instanceof Element)child.parentNode=this;}
+  querySelectorAll(tag){const walk=e=>e.children.filter(c=>c instanceof Element).flatMap(c=>[c,...walk(c)]);return walk(this).filter(e=>e.tag===tag);}
   replaceChildren(...children){this.children=children;}
   setAttribute(){}
   addEventListener(){}
