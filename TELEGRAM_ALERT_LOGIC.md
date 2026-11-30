@@ -1,5 +1,51 @@
 # Telegram alert logic — canonical reference
 
+## NEAR Kraken perpetual feed — locally verified, reviewed 2026-11-30
+
+Prepared switch (not yet deployed): the canonical asset `NEARUSD` uses Kraken
+multi-collateral perpetual contract `PF_NEARUSD`, trade-price candles from
+`https://futures.kraken.com/api/charts/v1/trade/PF_NEARUSD/{resolution}`.
+Source identity is `kraken:Kraken:PF_NEARUSD`, distinct from the historical
+`kraken:Kraken:NEAR/USD` spot feed and the former Binance monthly source.
+`near_futures_cutover.configure` preserves strategy/timeframe selections, market
+classification, portfolio membership and notification preferences; it removes
+mixed-provider overrides and sets the chart mapping `KRAKEN:NEARUSD.PM`.
+
+`kraken_feed.fetch_kraken` dispatches only this exact contract to
+`kraken_futures.fetch`. Other Kraken symbols retain their existing spot path.
+Native futures intervals use provider opening timestamps and their interval end;
+only candles ending at or before the request start qualify. Weekly candles retain
+the native Kraken futures weekly anchor. Monthly candles aggregate complete UTC
+calendar months from daily futures candles; partial inception/current months are
+excluded and missing days within a full month fail closed. There is no spot,
+mark-price, index-price, or alternate-venue fallback. Invalid OHLC, duplicate
+starts, invalid volumes and malformed timestamps are rejected.
+
+The existing NEAR RSI(14) 5m profile, ATR exception, demand controls, higher-frame
+context, regular/hidden divergence rules and routing continue for the futures
+symbol (`rsi_profiles`, `near_alerts`, `rsi_context`). Other frames retain RSI(3).
+`alert_display` identifies `NEAR/USD Perpetual` and the Kraken Futures
+multi-collateral provider. The shared snapshot cache separates exact symbols;
+scan-state, candle-cache and context keys keep historical spot data separate.
+The first futures scan establishes its own baseline and does not replay old alerts.
+
+After publication approval, with the existing scanner stopped,
+`near_futures_cutover.apply` checks the expected configuration revision and applies
+one transaction: change NEAR, cancel old-feed pending RSI and strategy messages,
+and cancel old RSI+PB waits through the existing configuration-change handler.
+Sent receipts and historical findings/candles remain. No test alerts or orders are
+sent, and no additional scanner starts. No new database schema or Cloudflare UI
+publication is required; the JavaScript replay profile is updated for parity.
+
+Read-only public-feed checks verified all eight configured timeframes. As of
+2026-11-30, 52 complete monthly futures candles are available, below the unchanged
+64-candle RSI minimum; monthly RSI must report insufficient history. Native weekly
+candles currently end Thursday 00:00 UTC; weekly equivalence to a TradingView
+calendar-week aggregation has not been verified. The screenshot's 15m futures
+candles were verified: 10:00–10:15 Israel, O 2.991 / C 2.9794; 10:15–10:30,
+O 2.9794 / C 2.9822. These differ from the old spot alert's candles.
+
+
 
 ## RSI divergence heading — reviewed 2026-11-26
 

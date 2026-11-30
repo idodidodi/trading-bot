@@ -1,6 +1,6 @@
 export function rsiRulesForSymbol(rules,symbol,timeframe){
  const profile='near-5m-rsi14-v1';
- if(timeframe!=='5m'||!['NEARUSD','NEAR/USD'].includes(symbol.split(':').at(-1))||rules.rsi_profile===profile)return rules;
+ if(timeframe!=='5m'||!['NEARUSD','NEAR/USD','PF_NEARUSD'].includes(symbol.split(':').at(-1))||rules.rsi_profile===profile)return rules;
  return {...rules,rsi_period:14,rsi_profile:profile,skill_hash:profile+':'+rules.skill_hash};
 }
 export {followupWindows} from './followup.mjs';

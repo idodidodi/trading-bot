@@ -14,10 +14,14 @@ def symbol_names():
 
 def display_name(symbol):
     ticker = symbol.rsplit(':', 1)[-1]
+    if ticker == 'PF_NEARUSD':
+        return 'NEAR/USD Perpetual'
     return symbol_names().get(ticker, ticker)
 
 
 def provider_name(source):
+    if source == 'kraken:Kraken:PF_NEARUSD':
+        return 'Kraken Futures (multi-collateral perpetual)'
     key = source.split(':', 1)[0]
     return {'yahoo': 'Yahoo', 'tiingo': 'Tiingo', 'fmp': 'FMP',
             'kraken': 'Kraken', 'twelvedata': 'Twelve Data', 'oanda': 'OANDA',

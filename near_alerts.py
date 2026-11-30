@@ -31,8 +31,9 @@ def needed(state,strategy,frame):
         if all(key not in filters or value in filters[key] for key,value in
                [('strategy',strategy),('symbol','NEARUSD'),('timeframe',frame),('market','crypto')]):return True
         # RSI contract instruments use their provider-qualified symbol.
-        if strategy=='rsi' and all(key not in filters or value in filters[key] for key,value in
-               [('strategy',strategy),('symbol','kraken:Kraken:NEAR/USD'),('timeframe',frame),('market','crypto')]):return True
+        if strategy=='rsi' and any(all(key not in filters or value in filters[key] for key,value in
+               [('strategy',strategy),('symbol',symbol),('timeframe',frame),('market','crypto')])
+               for symbol in ('kraken:Kraken:NEAR/USD','kraken:Kraken:PF_NEARUSD')):return True
     # The dedicated group's controls must not pause another group's scans.
     if frame=='5m':return False  # Existing broad/personal five-minute mute.
     route='crypto.'+('pin-bars' if strategy in ('bb-pin-bars','trend-pin-bars') else strategy)
@@ -43,7 +44,7 @@ def needed(state,strategy,frame):
 
 
 def plan(store,state,asset,frame,strategies,now):
-    if not state or asset.get('id')!='NEARUSD' or asset.get('symbol')!='NEAR/USD':return strategies,{}
+    if not state or asset.get('id')!='NEARUSD' or asset.get('symbol') not in ('NEAR/USD','PF_NEARUSD'):return strategies,{}
     wanted=set(strategies)
     for strategy in ('rsi','trend-pin-bars'):
         if frame in FRAMES and (requested(state,strategy,frame) or strategy=='trend-pin-bars' and needed(state,strategy,frame)):wanted.add(strategy)

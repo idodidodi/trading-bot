@@ -32,6 +32,9 @@ INTERVALS = {'1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, 'daily
 
 
 def validate_feed(asset, timeframe):
+    from kraken_futures import selected, validate
+    if selected(asset):
+        return validate(asset, timeframe)
     if timeframe not in INTERVALS:
         if timeframe == 'monthly':
             raise ValueError('Kraken has no calendar-month candles; select Twelve Data for monthly')
@@ -45,6 +48,9 @@ def validate_feed(asset, timeframe):
 def fetch_kraken(asset, timeframe):
     from scanner import Candle, ProviderCandles
     validate_feed(asset, timeframe)
+    from kraken_futures import selected, fetch
+    if selected(asset):
+        return fetch(asset, timeframe)
     # Canonical response keys let us verify BTC/USD rather than trusting an alias
     # such as XBTUSD. Never substitute a different quote currency or venue.
     params = urllib.parse.urlencode(dict(pair=asset['symbol'].replace('/', ''),

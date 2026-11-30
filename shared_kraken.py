@@ -53,6 +53,11 @@ def fetch(asset, timeframe, now=None):
     from kraken_feed import fetch_kraken, INTERVALS, validate_feed
     validate_feed(asset, timeframe)
     now = int(time.time() * 1000) if now is None else now
+    if timeframe == 'monthly':
+        # Calendar months have variable length; provider supplies the next boundary.
+        key = (asset['symbol'], asset['exchange'], timeframe)
+        return candles.get(key, now, lambda: fetch_kraken(asset, timeframe),
+                           lambda rows: min(rows.next_close_at, now + 3600000))
     duration = INTERVALS[timeframe] * 60000
     boundary = now // duration * duration
     key = (asset['symbol'], asset['exchange'], timeframe)

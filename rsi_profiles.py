@@ -4,7 +4,7 @@ PROFILE = 'near-5m-rsi14-v1'
 
 def near_five_minutes(symbol, timeframe):
     return (timeframe == '5m' and isinstance(symbol, str)
-            and symbol.rsplit(':', 1)[-1] in ('NEARUSD', 'NEAR/USD'))
+            and symbol.rsplit(':', 1)[-1] in ('NEARUSD', 'NEAR/USD', 'PF_NEARUSD'))
 
 
 def for_symbol(rules, symbol, timeframe):
@@ -17,7 +17,7 @@ def for_symbol(rules, symbol, timeframe):
 
 
 def for_asset(rules, asset, timeframe):
-    if asset.get('id') != 'NEARUSD' or asset.get('symbol') != 'NEAR/USD':
+    if asset.get('id') != 'NEARUSD' or asset.get('symbol') not in ('NEAR/USD', 'PF_NEARUSD'):
         return rules
     return for_symbol(rules, asset['symbol'], timeframe)
 

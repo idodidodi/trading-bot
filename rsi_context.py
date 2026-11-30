@@ -10,7 +10,7 @@ PERIODS = {'1h':3600000, '4h':14400000, 'daily':86400000, 'weekly':604800000}
 
 
 def target(asset):
-    return asset.get('id')=='NEARUSD' and asset.get('symbol')=='NEAR/USD' and asset.get('market')=='crypto'
+    return asset.get('id')=='NEARUSD' and asset.get('symbol') in ('NEAR/USD','PF_NEARUSD') and asset.get('market')=='crypto'
 
 
 def source(asset):
