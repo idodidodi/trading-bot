@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import telegram_portfolio as portfolio
 import telegram_routing as routing
@@ -34,11 +34,31 @@ class PortfolioTests(unittest.TestCase):
         self.assertFalse(portfolio.eligible(config, self.signal | dict(asset='MSFT'), 'rsi'))
         self.assertTrue(portfolio.eligible(config, self.signal | dict(asset='MSFT', confirmed_at=200000), 'rsi'))
 
+    def test_postgres_is_authoritative_and_missing_setting_disables(self):
+        store = MagicMock()
+        query = store.connect.return_value.__enter__.return_value.execute
+        query.return_value.fetchone.return_value = (json.dumps({'telegram_portfolio': self.config}),)
+        self.assertEqual(portfolio.read_config(store), self.config)
+        query.return_value.fetchone.return_value = ('{}',)
+        self.assertEqual(portfolio.read_config(store), {})
+        query.return_value.fetchone.return_value = None
+        self.assertEqual(portfolio.read_config(store), {})
+
+    def test_november_30_replacement(self):
+        config = self.config | dict(assets=['HD', 'CRWV', 'ALK', 'AMAT', 'AUR'],
+                                   asset_enrolled_at={'HD': 200})
+        for asset in ['NVDA', 'ANT']:
+            self.assertFalse(portfolio.eligible(config, self.signal | dict(asset=asset, confirmed_at=300000), 'rsi'))
+        for asset in ['CRWV', 'ALK', 'AMAT', 'AUR']:
+            self.assertTrue(portfolio.eligible(config, self.signal | dict(asset=asset), 'rsi'))
+        self.assertFalse(portfolio.eligible(config, self.signal | dict(asset='HD'), 'rsi'))
+        for frame in portfolio.FRAMES:
+            self.assertTrue(portfolio.eligible(config, self.signal | dict(asset='HD', timeframe=frame, confirmed_at=200000), 'rsi'))
+
     def test_all_notification_strategies_use_stored_metadata(self):
-        with tempfile.TemporaryDirectory() as directory, patch('platform_app.ROOT', Path(directory)), \
+        with patch('telegram_portfolio.read_config', return_value=self.config), \
                 patch('telegram_delivery.deliver', return_value='sent') as deliver, \
                 patch('telegram_checklist.group_dismissal_enabled', return_value=False):
-            Path(directory, 'telegram-portfolio.json').write_text(json.dumps(self.config))
             store = Mock()
             db = store.connect.return_value.__enter__ = Mock(return_value=Mock())
             store.connect.return_value.__exit__ = Mock(return_value=False)

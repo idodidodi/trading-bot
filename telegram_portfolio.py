@@ -1,6 +1,5 @@
 """Additional portfolio copies; uses the existing per-destination delivery ledger."""
 import json
-from pathlib import Path
 
 TABLES = {name: name.replace('-', '_') + '_signals' for name in
           ('rsi-pb', 'ma-cross')}
@@ -20,13 +19,16 @@ def eligible(config, signal, strategy):
             and isinstance(confirmed, (int, float)) and confirmed >= enrolled * 1000)
 
 
+def read_config(store):
+    """PostgreSQL is authoritative; an absent setting disables portfolio copies."""
+    with store.connect() as db:
+        row = db.execute('SELECT payload FROM managed_config WHERE id=1').fetchone()
+    return json.loads(row[0]).get('telegram_portfolio', {}) if row else {}
+
+
 def deliver_portfolio(store, token, text, event, send, silent=False,
                       payload=None, notification_key=None):
-    from platform_app import ROOT
-    path = Path(ROOT) / 'telegram-portfolio.json'
-    if not path.exists():
-        return
-    config = json.loads(path.read_text())
+    config = read_config(store)
     if config.get('enabled') is not True:
         return
     if notification_key:

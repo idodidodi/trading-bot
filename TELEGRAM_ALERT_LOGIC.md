@@ -1,6 +1,40 @@
 # Telegram alert logic — canonical reference
 
-Reviewed **2026-11-24** for the activated Current Portfolio group; **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
+Reviewed **2026-11-30** for the PostgreSQL portfolio replacement (authorized, awaiting deployment verification); **2026-11-24** for the activated Current Portfolio group; **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
+
+## Current Portfolio replacement — prepared locally (2026-11-30)
+
+Last reviewed for this change: 2026-11-30. The user's replacement screenshot lists
+HD, CRWV, ALK, AMAT and AUR. The prepared replacement removes NVDA and ANT from
+this group's delivery only. Side, quantity and average fill are not routing
+filters; both bullish and bearish qualifying alerts remain eligible. All enabled
+strategies retain 4h, daily, weekly and monthly routing (SMA crosses remain daily).
+
+Read-only production checks found managed revision 51 fully applied on local
+PostgreSQL `trading_runtime` at 127.0.0.1. HD was absent from configured assets and
+scanner coverage. Alpaca's asset endpoint identified active US equity NYSE:HD,
+Home Depot, Inc. Activation will enroll HD using the existing AUR stock defaults
+(RSI, Pin Bars, RSI + PB, daily SMA crosses), preserving every existing asset and
+its settings. ALK retains its existing RSI, Pin Bars and SMA-cross choices.
+
+The deployed portfolio reader still uses `telegram-portfolio.json`, an older
+exception to the current PostgreSQL settings architecture. The local change to
+`telegram_portfolio.read_config` instead reads `managed_config.payload` key
+`telegram_portfolio`, with no file fallback; an absent setting disables portfolio
+copies. Activation must write that setting in the same transaction as HD's asset
+addition before replacing the running reader. The JSON file must cease being an
+authority. The group remains -5276778238. Retained CRWV/ALK/AMAT/AUR keep their
+original enrollment timestamp; HD receives an `asset_enrolled_at` value at
+activation, excluding pre-enrollment findings. Replacement is not append.
+
+Seven targeted tests passed without production writes or network delivery,
+covering PostgreSQL authority/missing settings, this exact replacement, retained
+and new enrollment, exact frames, all supported notification metadata, and retry
+isolation/worker ownership. Production replacement, HD enrollment, and reader
+deployment are pending publication confirmation. No alerts or orders were sent.
+Sources: `telegram_portfolio.py`, `test_telegram_portfolio.py`, production
+`managed_config`, `scanner_status`, deployed `telegram_portfolio.py`, and Alpaca's
+read-only `/v2/assets/HD` response. The November 24 record below is historical.
 
 ## Current Portfolio — verified activated (2026-11-24)
 
