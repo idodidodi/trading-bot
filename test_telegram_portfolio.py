@@ -55,6 +55,13 @@ class PortfolioTests(unittest.TestCase):
         for frame in portfolio.FRAMES:
             self.assertTrue(portfolio.eligible(config, self.signal | dict(asset='HD', timeframe=frame, confirmed_at=200000), 'rsi'))
 
+    def test_non_signal_events_do_not_access_portfolio_database(self):
+        store = Mock()
+        for event, key in [('new-event', None), ('notification:telegram-demo:test', 'telegram-demo:test'),
+                           ('notification:stock-report:test', 'stock-report:test')]:
+            portfolio.deliver_portfolio(store, 'token', 'text', event, Mock(), notification_key=key)
+        store.connect.assert_not_called()
+
     def test_all_notification_strategies_use_stored_metadata(self):
         with patch('telegram_portfolio.read_config', return_value=self.config), \
                 patch('telegram_delivery.deliver', return_value='sent') as deliver, \

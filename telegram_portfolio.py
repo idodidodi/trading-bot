@@ -28,23 +28,25 @@ def read_config(store):
 
 def deliver_portfolio(store, token, text, event, send, silent=False,
                       payload=None, notification_key=None):
-    config = read_config(store)
-    if config.get('enabled') is not True:
-        return
+    # Reports, demos and non-signal events must not depend on portfolio settings.
     if notification_key:
         strategy, _, key = notification_key.partition(':')
         table = TABLES.get(strategy)
         if not table:
-            return  # No reports, demos, summaries or connection tests.
+            return
+    elif event.startswith('divergence:') and payload:
+        strategy = 'rsi'
+    else:
+        return
+    config = read_config(store)
+    if config.get('enabled') is not True:
+        return
+    if notification_key:
         with store.connect() as db:
             row = db.execute(f'SELECT payload FROM {table} WHERE id=%s', (key,)).fetchone()
         if not row:
             raise RuntimeError('Portfolio signal metadata unavailable')
         payload = json.loads(row[0])
-    elif event.startswith('divergence:') and payload:
-        strategy = 'rsi'
-    else:
-        return
     if not eligible(config, payload, strategy):
         return
     if strategy == 'trend-pin-bars' and payload.get('setup') != 'trend_pullback':

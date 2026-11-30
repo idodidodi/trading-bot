@@ -25,7 +25,7 @@ and is no longer an authority. The group remains -5276778238. Retained CRWV/ALK/
 original enrollment timestamp; HD received an `asset_enrolled_at` value at
 activation, excluding pre-enrollment findings. Replacement is not append.
 
-Seven targeted tests passed without production writes or network delivery,
+Eight targeted tests passed without production writes or network delivery,
 covering PostgreSQL authority/missing settings, this exact replacement, retained
 and new enrollment, exact frames, all supported notification metadata, and retry
 isolation/worker ownership. Production revision 52 was applied by the existing worker after its restart at
@@ -36,7 +36,7 @@ unchanged. All four retained symbols preserve enrollment 1795507958.6499248;
 HD enrollment is 1796026863.280012. A PostgreSQL-backed read-only smoke test
 accepted 20 symbol/frame combinations and rejected NVDA, ANT, lower frames and
 old HD findings with delivery mocked. Deployed module hashes and service health
-matched the manifest. Seven tests also passed against the production Python
+matched the manifest. The original seven tests also passed against the production Python
 environment. No test alerts or orders were sent; no natural delivery for this
 replacement has yet been observed. Source commit and deployed hashes are recorded
 in `PORTFOLIO_DEPLOYMENT.json`; backup is
@@ -44,6 +44,12 @@ in `PORTFOLIO_DEPLOYMENT.json`; backup is
 Sources: `telegram_portfolio.py`, `test_telegram_portfolio.py`, production
 `managed_config`, `scanner_status`, deployed `telegram_portfolio.py`, and Alpaca's
 read-only `/v2/assets/HD` response. The November 24 record below is historical.
+
+Full-suite CI additionally exposed two non-signal routing tests that had no
+portfolio database fixture. The reader now rejects reports, demos and other
+non-signal events before accessing PostgreSQL, preserving their independent
+routing. The added no-database regression test and both existing shared/demo
+routing tests pass locally; the repaired SHA requires fresh CI verification.
 
 ## Current Portfolio — verified activated (2026-11-24)
 
