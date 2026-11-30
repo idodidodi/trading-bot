@@ -121,6 +121,21 @@ class FuturesScannerTests(PostgresTestCase):
         self.assertIn('kraken:Kraken:PF_NEARUSD',feeds)
 
 class CutoverTests(PostgresTestCase):
+    def test_database_validator_accepts_perpetual_and_preserves_spot_guards(self):
+        import psycopg
+        from test_postgres_support import test_dsn
+        from pathlib import Path
+        with psycopg.connect(test_dsn(),autocommit=True) as db:
+            # Reapplying changes neither authorization nor existing validation.
+            db.execute(Path('cloud/kraken-futures.sql').read_text(),prepare=False)
+            db.execute('SELECT public.dashboard_validate_provider_asset(%s::jsonb)',(json.dumps(ASSET),))
+            for invalid in [ASSET|{'symbol':'PF_BTCUSD'},ASSET|{'exchange':'Binance'},
+                            ASSET|{'symbol':'NEAR/USD'},ASSET|{'feed_confirmed':False}]:
+                with self.assertRaises(psycopg.errors.RaiseException):
+                    db.execute('SELECT public.dashboard_validate_provider_asset(%s::jsonb)',(json.dumps(invalid),))
+            db.execute('SELECT public.dashboard_validate_provider_asset(%s::jsonb)',
+                       (json.dumps(ASSET|{'symbol':'NEAR/USD','timeframes':['15m']}),))
+
     def test_atomic_revision_and_old_queue_retirement(self):
         from managed_assets import ensure
         from near_futures_cutover import apply

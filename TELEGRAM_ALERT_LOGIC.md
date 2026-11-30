@@ -34,8 +34,11 @@ After publication approval, with the existing scanner stopped,
 one transaction: change NEAR, cancel old-feed pending RSI and strategy messages,
 and cancel old RSI+PB waits through the existing configuration-change handler.
 Sent receipts and historical findings/candles remain. No test alerts or orders are
-sent, and no additional scanner starts. No new database schema or Cloudflare UI
-publication is required; the JavaScript replay profile is updated for parity.
+sent, and no additional scanner starts. `cloud/kraken-futures.sql` extends the
+existing Linux PostgreSQL provider validator for the exact perpetual symbol and
+its monthly aggregation, preserving authorization and function grants. No new
+tables or Cloudflare UI publication are required; the JavaScript replay profile
+is updated for parity.
 
 Read-only public-feed checks verified all eight configured timeframes. As of
 2026-11-30, 52 complete monthly futures candles are available, below the unchanged
