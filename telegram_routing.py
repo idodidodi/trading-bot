@@ -7,11 +7,11 @@ import urllib.request
 
 _cache_lock = RLock()
 
-ROUTES = ('general', 'other-signals', 'candle-patterns') + tuple(f'{m}.{s}' for m in ('forex', 'crypto', 'stocks', 'other') for s in ('rsi', 'pin-bars', 'rsi-pb'))
+ROUTES = ('general', 'other-signals',) + tuple(f'{m}.{s}' for m in ('forex', 'crypto', 'stocks', 'other') for s in ('rsi', 'pin-bars', 'rsi-pb'))
 
 
 class CandlePatternRouteUnavailable(RuntimeError):
-    """An unconfigured or changed dedicated route must never replay elsewhere."""
+    """An unset or changed market Pin-Bars route must never replay elsewhere."""
 
 
 def candle_pattern_event(event, payload=None, notification_key=None):
@@ -20,15 +20,17 @@ def candle_pattern_event(event, payload=None, notification_key=None):
             or (payload or {}).get('strategy') == 'candle-patterns')
 
 
-def remember_candle_pattern(db, event, market):
-    """Snapshot the dedicated group at enqueue time; unset means findings only.
+def remember_candle_pattern(db, event, market, signal=None):
+    """Snapshot the asset-type Pin-Bars group; unset means findings only.
 
     Call in the same transaction as the queue insert. No notification is retained
     for later replay when the group is first configured.
     """
     initialize(db)
     value = db.execute('SELECT bot_runtime.read_routes()').fetchone()[0]
-    chat = validate(value['routes'])['candle-patterns']
+    if market in (None, '', 'unknown'):
+        market = recover(db, signal or {}) or 'unknown'
+    chat = validate(value['routes'])[market_group(market) + '.pin-bars']
     if not chat:
         return False
     row = db.execute('''INSERT INTO telegram_event_routes(event,market,strategy,chat,general)
@@ -105,12 +107,12 @@ def select(store, event, general, payload=None, notification_key=None, *, allow_
         db.execute('SELECT pg_advisory_xact_lock(714269001)')
         row = db.execute('SELECT market,strategy,chat,general FROM telegram_event_routes WHERE event=%s', (event,)).fetchone()
         if candle_pattern_event(event, payload, notification_key) or (row and row[1] == 'candle-patterns'):
-            chat = routes['candle-patterns']
+            chat = routes[market_group(row[0] if row else None) + '.pin-bars']
             # Never trust an old shared-route cache or resolve pre-configuration
             # history into a newly selected group. Only an enqueue-time snapshot
-            # matching the current dedicated route can be delivered.
+            # matching the current market Pin-Bars route can be delivered.
             if not chat or not row or row[1] != 'candle-patterns' or row[2] != chat or row[3] != '':
-                raise CandlePatternRouteUnavailable('Candle Patterns group is unset or changed; notification suppressed')
+                raise CandlePatternRouteUnavailable('Asset-type Pin-Bars group is unset or changed; notification suppressed')
             return chat, ''
         if row and row[2] is not None:
             return row[2], row[3]
@@ -156,8 +158,8 @@ def signal_timeframe(store, payload=None, notification_key=None):
 
 def deliver_routed(store, token, general, text, event, send, silent=False, payload=None, notification_key=None):
     if is_candle_pattern_event(store, event, payload, notification_key):
-        # This strategy belongs exclusively to its new group. Do this before
-        # portfolio/subscription/personal delivery, including stale retries.
+        # Candle patterns reuse only the selected asset-type Pin-Bars group.
+        # Do not add portfolio/subscription/personal copies or reroute retries.
         from candle_pattern_runtime import delivery_eligible
         with store.connect() as db:
             key = notification_key or (event[13:] if event.startswith('notification:') else '')
@@ -168,7 +170,10 @@ def deliver_routed(store, token, general, text, event, send, silent=False, paylo
         except CandlePatternRouteUnavailable:
             return 'suppressed'
         from telegram_delivery import deliver
-        return deliver(store, token, chat, text, event, send, silent=silent)
+        from telegram_checklist import group_dismissal_enabled
+        from functools import partial
+        group_send = partial(send, dismissal_user_id=0) if group_dismissal_enabled() else send
+        return deliver(store, token, chat, text, event, group_send, silent=silent)
     from telegram_portfolio import deliver_portfolio
     from telegram_delivery import DeliveryPending
     from postgres_store import WorkerOwned, RETRYABLE

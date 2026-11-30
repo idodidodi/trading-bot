@@ -29,7 +29,7 @@ test('named patterns display separate candidate/confirmed stages, frozen levels 
  const {context,get,calls}=setup(data);
  await vm.runInContext("strategyViews.live='candle-patterns';findings('live')",context);
  const output=text(get('content'));
- for(const expected of ['Hammer + Bullish Engulfing','Candidate — awaiting confirmation','Structure break confirmed','Event time (Israel)','confirmation level: 111','invalidation level: 98','Prior trend: bearish','Higher timeframe: 4h · bearish','Higher timeframe: unavailable · unavailable','Candle Patterns coverage','dedicated Candle Patterns group only'])assert.ok(output.includes(expected),expected);
+ for(const expected of ['Hammer + Bullish Engulfing','Candidate — awaiting confirmation','Structure break confirmed','Event time (Israel)','confirmation level: 111','invalidation level: 98','Prior trend: bearish','Higher timeframe: 4h · bearish','Higher timeframe: unavailable · unavailable','Candle Patterns coverage','existing Pin Bars group for the asset type: Forex, Crypto, Stocks or Other'])assert.ok(output.includes(expected),expected);
  assert.doesNotMatch(output,/EMA undefined|synced signals/);
  assert.ok(calls.includes('/api/candle-patterns?page=0'));
  const headers=descendants(get('content')).filter(e=>e.tag==='th').map(text);
@@ -53,18 +53,25 @@ test('new strategy is available live and opt-in per asset, without a CSV backtes
  assert.equal(inputs().find(e=>e.value==='rsi').checked,false);
 });
 
-test('dedicated Telegram destination starts blank and saves only through owner group controls',async()=>{
+test('Candle Patterns reuses existing asset-type Pin Bars controls without adding a destination',async()=>{
  const {context,get}=setup(data),calls=[];
- context.request=async(path,body)=>{calls.push({path,body});return body?{revision:5,editable:true,routes:body.routes}:{revision:4,editable:true,routes:{general:'-111','other-signals':'-222'}};};
+ const routes={general:'-111','other-signals':'-222','forex.pin-bars':'-301','crypto.pin-bars':'-302','stocks.pin-bars':'-303','other.pin-bars':'-304'};
+ context.request=async(path,body)=>{calls.push({path,body});return body?{revision:5,editable:true,routes:body.routes}:{revision:4,editable:true,routes};};
  await context.telegramRoutingControls(get('routes'),()=>true);
  const controls=descendants(get('routes'));
- const destination=controls.find(e=>e.attributes['aria-label']==='Candle Patterns — new group chat ID');
- assert.equal(destination.value,'');
- assert.match(text(get('routes')),/Leave its chat ID blank to disable delivery/);
- assert.match(text(get('routes')),/never use General, Other Signals, market groups or personal groups/);
- destination.value=' -100333 ';
+ const inputs=controls.filter(e=>e.tag==='input');
+ assert.equal(inputs.length,14);
+ assert.ok(!inputs.some(e=>(e.attributes['aria-label']||'').includes('Candle Patterns')));
+ for(const [market,title] of [['forex','Forex'],['crypto','Crypto'],['stocks','Stocks'],['other','Other']]){
+  const destination=inputs.find(e=>e.attributes['aria-label']===title+' · Pin Bars chat ID');
+  assert.equal(destination.value,routes[market+'.pin-bars']);
+ }
+ assert.match(text(get('routes')),/existing Pin Bars group for each asset type: Forex, Crypto, Stocks or Other/);
+ assert.match(text(get('routes')),/do not fall back to General or replay earlier findings/);
+ inputs.find(e=>e.attributes['aria-label']==='Crypto · Pin Bars chat ID').value=' -100333 ';
  await controls.find(e=>e.textContent==='Save Telegram groups').onclick();
- assert.equal(calls[1].body.routes['candle-patterns'],'-100333');
+ assert.equal(calls[1].body.routes['crypto.pin-bars'],'-100333');
+ assert.ok(!Object.hasOwn(calls[1].body.routes,'candle-patterns'));
  assert.equal(calls[1].body.routes.general,'-111');
  assert.equal(calls[1].body.routes['other-signals'],'-222');
  assert.equal(calls[1].body.revision,4);

@@ -1,4 +1,4 @@
-"""Dedicated candle-pattern destination; no external sends, disposable PG only."""
+"""Asset-type Pin-Bars destinations for candle patterns; no external sends, disposable PG only."""
 import json
 import contextlib
 import io
@@ -18,8 +18,10 @@ from test_postgres_support import PostgresTestCase, TestStore
 class RouteValidationTests(unittest.TestCase):
     def test_route_is_optional_and_never_inferred_from_other_groups(self):
         value = routing.validate({'general': '-111', 'other-signals': '-222'})
-        self.assertEqual(value['candle-patterns'], '')
-        self.assertEqual(routing.validate({'candle-patterns': '-333'})['candle-patterns'], '-333')
+        self.assertNotIn('candle-patterns', value)
+        for market in ('forex', 'crypto', 'stocks', 'other'):
+            self.assertEqual(value[market + '.pin-bars'], '')
+            self.assertEqual(routing.validate({market + '.pin-bars': '-333'})[market + '.pin-bars'], '-333')
         with self.assertRaises(ValueError):
             routing.validate({'candle-patterns': 'not a chat'})
 
@@ -30,7 +32,7 @@ class RouteValidationTests(unittest.TestCase):
         self.assertFalse(routing.candle_pattern_event('notification:pin-bars:abc'))
 
 
-class DedicatedDeliveryTests(PostgresTestCase):
+class MarketPinBarDeliveryTests(PostgresTestCase):
     def setUp(self):
         self.store = TestStore()
         self.key = 'candle-patterns:test'
@@ -49,7 +51,8 @@ class DedicatedDeliveryTests(PostgresTestCase):
                 ON CONFLICT(installation) DO UPDATE SET routes=excluded.routes,
                 revision=public.telegram_routes.revision+1''',
                 (Jsonb({'general': '-111', 'other-signals': '-222',
-                        'crypto.pin-bars': '-444', 'candle-patterns': candle}),))
+                        'forex.pin-bars': '-444', 'stocks.pin-bars': '-777',
+                        'other.pin-bars': '-888', 'crypto.pin-bars': candle}),))
 
     def remember(self):
         with self.store.connect() as db:
@@ -71,7 +74,7 @@ class DedicatedDeliveryTests(PostgresTestCase):
         with self.assertRaises(routing.CandlePatternRouteUnavailable):
             routing.select(self.store, self.event, '-555', notification_key=self.key)
 
-    def test_only_dedicated_group_even_when_existing_destinations_are_available(self):
+    def test_only_asset_type_group_even_when_other_destinations_are_available(self):
         self.routes('-333')
         self.assertTrue(self.remember())
         self.assertEqual(routing.select(self.store, self.event, '-555'), ('-333', ''))
@@ -183,10 +186,10 @@ class DedicatedDeliveryTests(PostgresTestCase):
             self.assertEqual(result['strategy'], 'candle-patterns')
             self.assertEqual(result['signals'], [])
             result = db.execute("SELECT public.dashboard_api('00000000-0000-0000-0000-000000000002','/api/telegram-routing',%s)",
-                (Jsonb(dict(action='save',revision=0,routes={'candle-patterns': '-333'})),)).fetchone()[0]
-            self.assertEqual(result['routes']['candle-patterns'], '-333')
+                (Jsonb(dict(action='save',revision=0,routes={'stocks.pin-bars': '-333'})),)).fetchone()[0]
+            self.assertEqual(result['routes']['stocks.pin-bars'], '-333')
 
-    def test_cli_does_not_resolve_unconfigured_group_to_general(self):
+    def test_cli_has_no_new_candle_pattern_route(self):
         import telegram_setup
         self.routes()
         with patch('telegram_setup.load_env'), \
@@ -194,12 +197,30 @@ class DedicatedDeliveryTests(PostgresTestCase):
              contextlib.redirect_stdout(io.StringIO()) as output:
             with patch('sys.argv', ['telegram_setup.py', 'routes']):
                 telegram_setup.main()
-            self.assertIn('candle-patterns: not configured', output.getvalue())
-            with patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': '123:test'}), \
-                 patch('sys.argv', ['telegram_setup.py', 'test', '--route', 'candle-patterns']):
-                with self.assertRaisesRegex(SystemExit, 'No destination configured for candle-patterns'):
-                    telegram_setup.main()
+            self.assertNotIn('candle-patterns:', output.getvalue())
+            self.assertIn('crypto.pin-bars:', output.getvalue())
             send.assert_not_called()
+
+    def test_every_asset_type_uses_its_existing_pinbar_group(self):
+        self.routes('-333')
+        cases={'crypto':'-333','forex':'-444','stock':'-777','stocks':'-777',
+               'equity':'-777','equities':'-777','etf':'-777','index':'-888',
+               'commodity':'-888','futures':'-888','unknown':'-888'}
+        for market,chat in cases.items():
+            with self.subTest(market=market):
+                event='notification:candle-patterns:'+market
+                with self.store.connect() as db:
+                    self.assertTrue(routing.remember_candle_pattern(db,event,market))
+                self.assertEqual(routing.select(self.store,event,'-111'),(chat,''))
+
+    def test_missing_market_recovers_configured_type_before_using_other(self):
+        self.routes('-333')
+        with self.store.connect() as db:
+            config=dict(assets=[dict(id='TEST',market='stock',provider='csv')])
+            db.execute('UPDATE managed_config SET payload=%s',(json.dumps(config),))
+            self.assertTrue(routing.remember_candle_pattern(db,self.event,'unknown',
+                            signal=dict(symbol='TEST',source='csv:configured:TEST')))
+        self.assertEqual(routing.select(self.store,self.event,'-111'),('-777',''))
 
     def test_migration_preserves_evolved_dispatcher_and_strategy_choices(self):
         with self.store.connect() as db:

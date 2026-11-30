@@ -49,8 +49,7 @@ BEGIN
    definition:=replace(definition,$old$k not in ('general',$old$,$new$k not in ('other-signals','general',$new$);
    EXECUTE definition;
    found:=true;
-  ELSIF position($new$k not in ('other-signals','general',$new$ IN definition)>0
-     OR position($new$k not in ('candle-patterns','other-signals','general',$new$ IN definition)>0 THEN found:=true;
+  ELSIF position($new$k not in ('other-signals','general',$new$ IN definition)>0 THEN found:=true;
   END IF;
  END LOOP;
  IF NOT found THEN RAISE EXCEPTION 'Telegram route validator not found';END IF;

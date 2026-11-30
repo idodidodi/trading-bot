@@ -495,8 +495,8 @@ async function telegramRoutingControls(panel,isCurrent){
   let value=await request('/api/telegram-routing');if(!isCurrent())return;
   const inputs={},status=node('p');
   section.append(node('p',online?'Save group chat IDs here. Scanners refresh automatically; blank market categories use General. Other Signals is dedicated and must have its own destination.':'Cached cloud routing. Edit destinations in the online dashboard Settings.'));
-  section.append(node('p','Candle Patterns sends only to its dedicated new group. Leave its chat ID blank to disable delivery; these alerts never use General, Other Signals, market groups or personal groups. Connecting the group starts with new confirmations, without replaying earlier findings.'));
-  for(const [key,label] of [['general','General'],['other-signals','Other Signals'],['candle-patterns','Candle Patterns — new group'],...['forex','crypto','stocks','other'].flatMap(m=>[['rsi','RSI'],['pin-bars','Pin Bars'],['rsi-pb','RSI + PB']].map(([s,label])=>[m+'.'+s,m[0].toUpperCase()+m.slice(1)+' · '+label]))]){
+  section.append(node('p','Candle Patterns uses the existing Pin Bars group for each asset type: Forex, Crypto, Stocks or Other. If that group is blank, findings are saved without Telegram delivery; these alerts do not fall back to General or replay earlier findings.'));
+  for(const [key,label] of [['general','General'],['other-signals','Other Signals'],...['forex','crypto','stocks','other'].flatMap(m=>[['rsi','RSI'],['pin-bars','Pin Bars'],['rsi-pb','RSI + PB']].map(([s,label])=>[m+'.'+s,m[0].toUpperCase()+m.slice(1)+' · '+label]))]){
    const row=node('label',label+' '),input=node('input');input.type='text';input.value=value.routes[key]||'';input.placeholder='-100…';input.disabled=!value.editable;input.setAttribute('aria-label',label+' chat ID');inputs[key]=input;row.append(input);section.append(row);
   }
   if(value.editable){
@@ -720,7 +720,7 @@ async function candlePatternFindings(){
  const data=await request('/api/candle-patterns?page='+page);if(strategyViews.live!==strategy)return;
  content.replaceChildren(node('h2','Candle Patterns'),strategySelector('live'));
  content.append(node('p','Hammer, Shooting Star, Bullish/Bearish Engulfing and Strong Bullish/Bearish Candle · completed 1h/4h candles. Each row records a setup lifecycle event; a candidate is not a confirmed reversal.'));
- content.append(node('p','Telegram uses the dedicated Candle Patterns group only. Delivery stays off until its chat ID is set in Settings → Telegram groups. Earlier findings are not replayed.'));
+ content.append(node('p','Telegram uses the existing Pin Bars group for the asset type: Forex, Crypto, Stocks or Other. A missing group leaves findings in the dashboard without General fallback or later replay.'));
  content.append(node('p',data.scanned_at?'Latest scan: '+displayTime(data.scanned_at)+' (Israel time)':'Awaiting the first scan. Enable Candle Patterns for an asset and select 1h or 4h.'));
  const rows=(data.signals||[]).map(s=>{
   const stage=s.stage||s.status||'candidate',kind=s.confirmation_kind;

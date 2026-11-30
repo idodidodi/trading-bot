@@ -65,7 +65,7 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                     from telegram_routing import remember_candle_pattern
                     if signal['stage'] != 'confirmed' or not remember_candle_pattern(
                             db, 'notification:' + engine.STRATEGY + ':' + key,
-                            asset.get('market') or 'unknown'):
+                            asset.get('market') or 'unknown', signal=signal):
                         continue
                 from telegram_routing import remember
                 remember(db, 'notification:' + engine.STRATEGY + ':' + key, asset.get('market') or 'unknown', engine.STRATEGY)

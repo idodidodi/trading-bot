@@ -46,7 +46,7 @@ class RuntimeTests(PostgresTestCase):
     def route(self):
         with self.store.connect() as db:
             db.execute("INSERT INTO public.telegram_routes VALUES('00000000-0000-0000-0000-000000000002',1,%s)",
-                       (Jsonb({'general':'-111','candle-patterns':'-333'}),))
+                       (Jsonb({'general':'-111','other.pin-bars':'-333'}),))
 
     def scan(self, count, events, **kwargs):
         with patch('candle_patterns.detect',return_value=events):

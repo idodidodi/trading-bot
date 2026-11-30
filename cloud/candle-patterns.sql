@@ -18,7 +18,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE
 -- Extend the installed validator without changing the default strategy list or
 -- existing managed assets. Preserve other locally installed strategy choices.
 DO $migration$
-DECLARE target regprocedure; definition text; found boolean:=false;
+DECLARE target regprocedure; definition text;
 BEGIN
  target:='public.dashboard_validate_scan_strategies(jsonb)'::regprocedure;
  definition:=pg_get_functiondef(target);
@@ -31,22 +31,8 @@ BEGIN
   EXECUTE definition;
  END IF;
 
- -- This is a shared-only category. telegram_route_keys() is deliberately not
- -- extended: it governs personal subscription/preferences, which cannot opt in
- -- to this dedicated group through another destination.
- FOR target IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname='public' AND p.proname LIKE 'dashboard_api%' LOOP
-  definition:=pg_get_functiondef(target);
-  IF definition ~* 'k[[:space:]]+not[[:space:]]+in[[:space:]]*[(]' THEN
-   IF position($needle$'candle-patterns'$needle$ IN definition)=0 THEN
-    definition:=regexp_replace(definition,'(k[[:space:]]+not[[:space:]]+in[[:space:]]*[(])',
-     $replacement$\1'candle-patterns',$replacement$,'i');
-    EXECUTE definition;
-   END IF;
-   found:=true;
-  END IF;
- END LOOP;
- IF NOT found THEN RAISE EXCEPTION 'Telegram route validator not found';END IF;
+ -- Reuse existing asset-type Pin-Bars routes; no routing keys or destinations
+ -- are added or changed by this migration.
 
  target:='bot_runtime.api(uuid,text,jsonb)'::regprocedure;
  definition:=pg_get_functiondef(target);

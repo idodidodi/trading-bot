@@ -62,26 +62,35 @@ older than two higher-frame periods are required; otherwise it says unavailable.
 This adds no provider requests. Higher-frame context is informational and may
 remain unavailable when that frame is not scanned or the market is closed.
 
-**Dedicated Telegram group is not configured.** The optional owner route key is
-`candle-patterns`. Blank means findings only: confirmed events are not queued and
-are never replayed when a group is added later. Candidates, invalidations and
-expirations are dashboard-only; `candidate_alerts=false` is fixed in v1.
-`telegram_routing.remember_candle_pattern` pins the configured destination in the
-same transaction as queueing. `deliver_routed` checks confirmed stored evidence,
-current asset/strategy/frame/source eligibility and configuration revision; a
-missing or currently different destination suppresses pending delivery. It never
-falls back to General/Other Signals and bypasses portfolio, NEAR subscription,
-shared market and personal copies. No group ID is embedded in code/migration.
-The normal per-bot/destination/event ledger deduplicates retries; actual delivery
-failures retry through the existing queue. Telegram requests sound for these
-signal messages, still subject to Telegram/device settings. CLI route tests also
-refuse to infer a missing dedicated destination from General.
+**Use the existing Pin-Bars groups by asset type (user correction 2026-11-30).**
+There is no separate Candle Patterns Telegram group or route setting:
+- Forex uses `forex.pin-bars`.
+- Crypto uses `crypto.pin-bars`.
+- Stocks/equities/ETFs use `stocks.pin-bars`.
+- Other markets (including indices, commodities and futures) use `other.pin-bars`.
+
+`telegram_routing.remember_candle_pattern` resolves missing market metadata from
+the configured asset (or the existing Alpaca stock inference), maps it using
+`market_group`, and pins that existing group in the queue transaction. A missing
+asset-type Pin-Bars destination means findings only: no queue entry and no replay
+if a group is configured later. No group IDs or route values are rewritten.
+Candidates, invalidations and expirations remain dashboard-only;
+`candidate_alerts=false` is fixed in v1. `deliver_routed` rechecks confirmed stored
+evidence, current asset/strategy/frame/source eligibility and configuration
+revision; a missing or currently different destination suppresses the queued
+copy. No General/Other Signals fallback or additional portfolio, personal, NEAR
+subscription or automated-execution copies are created. The normal per-bot/
+destination/event ledger deduplicates retries, destination failures retry through
+the existing queue, and shared-group dismissal controls match other group alerts.
+Telegram requests sound, subject to Telegram/device settings. Asset opt-in and
+1h/4h scope remain unchanged by this routing correction.
 
 `candle_patterns.message` puts the pattern name(s) on the second line, with
 continuation/reversal and stage, source/asset/timeframe, confirmation and
 invalidation levels, pattern/confirmation timestamps in Israel time and higher
-context. `web/app.js` exposes the opt-in strategy, named lifecycle view and a new
-owner-only Telegram group field; it creates no personal routing category.
+context. `web/app.js` exposes the opt-in strategy and named lifecycle view, with
+help pointing to the existing asset-type Pin-Bars group settings. No new shared
+or personal routing category is added.
 `dashboard_api.read` and `cloud/candle-patterns.sql` provide `/api/candle-patterns`.
 The idempotent SQL migration adds worker-owned tables/indexes and extends existing
 validators/dispatcher while preserving existing selections and permissions.
