@@ -11,13 +11,13 @@ test('sparse and empty results never trigger a history download',async()=>{
  const result=await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals','signals')",ctx);
  assert.equal(calls.length,1);assert.equal(result.signals.length,0);assert.equal(calls[0].from,'2020-01-01T00:00');
 });
-test('cache expiry on a later page preserves the cursor without refetching earlier pages',async()=>{
+test('cache expiry rebuilds grouping from the first cursor',async()=>{
  const ctx=setup(),calls=[];
- ctx.request=async(path,body)=>{calls.push(body);return {signals:[],has_more:true,next_cursor:{time:100-calls.length,id:String(calls.length)}};};
+ ctx.request=async(path,body)=>{calls.push(body);return {signals:Array.from({length:body.cursor?1:50},()=>({symbol:'NEAR'})),has_more:!body.cursor,next_cursor:body.cursor?null:{time:1,id:'last'}};};
  await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals','signals')",ctx);
  vm.runInContext('page=1',ctx);
  await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals','signals')",ctx);
  vm.runInContext('[...signalHistoryCache.values()][0].pages[1].created=0',ctx);
  await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals','signals')",ctx);
- assert.equal(calls.length,3);assert.equal(calls[2].cursor.id,'1');
+ assert.equal(calls.length,4);assert.equal(calls[2].cursor,null);assert.equal(calls[3].cursor.id,'last');
 });

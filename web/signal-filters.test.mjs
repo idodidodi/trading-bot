@@ -22,14 +22,14 @@ test('combined filters use inclusive Israel minutes, independently of browser ti
  ctx.signal.confirmed_at=null;
  assert.equal(vm.runInContext('matchesSignalFilters(signal)',ctx),true);
 });
-test('one request per filtered page, with exact filters and server cursors',async()=>{
+test('incremental look-ahead uses exact server filters and reuses cached pages',async()=>{
  for(const key of ['signals','findings']){
   const ctx=context(),calls=[];
-  ctx.request=async(path,body)=>{calls.push({path,body});return {[key]:[{symbol:'EURUSD',signal:{symbol:'EURUSD'}}],has_more:!body.cursor,next_cursor:body.cursor?null:{time:123,id:'last'}};};
+  ctx.request=async(path,body)=>{calls.push({path,body});return {[key]:Array.from({length:body.cursor?1:50},()=>({symbol:'EURUSD',signal:{symbol:'EURUSD'}})),has_more:!body.cursor,next_cursor:body.cursor?null:{time:123,id:'last'}};};
   vm.runInContext("Object.assign(signalAssetFilter,{asset:'EURUSD',timeframe:'4h',direction:'bullish',from:'2026-11-27T12:00',to:'2026-11-27T13:00'});",ctx);
   ctx.key=key;
   await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals',key)",ctx);
-  assert.equal(calls.length,1);assert.equal(calls[0].path,'/api/signal-query');
+  assert.equal(calls.length,2);assert.equal(calls[0].path,'/api/signal-query');
   assert.equal(calls[0].body.timeframe,'4h');assert.equal(calls[0].body.asset,'EURUSD');
   assert.equal(calls[0].body.from,'2026-11-27T12:00');assert.equal(calls[0].body.cursor,null);
   vm.runInContext('page=1',ctx);
@@ -42,7 +42,7 @@ test('one request per filtered page, with exact filters and server cursors',asyn
 });
 test('asset catalog uses one compact request, independent of result pagination',async()=>{
  const ctx=context(),calls=[];
- ctx.request=async(path,body)=>{calls.push(body);return body.catalog?{assets:['BTCUSD','EURUSD']}:{signals:[{symbol:'EURUSD'}],has_more:true,next_cursor:{time:1,id:'a'}};};
+ ctx.request=async(path,body)=>{calls.push(body);return body.catalog?{assets:['BTCUSD','EURUSD']}:{signals:[{symbol:'EURUSD'}],has_more:false,next_cursor:null};};
  const first=await vm.runInContext("filteredSignalPage('/api/pin-bars?view=signals','signals')",ctx);
  assert.equal(calls.length,1);
  assert.deepEqual(Array.from(await first.loadAssets()),['BTCUSD','EURUSD']);assert.equal(calls.length,2);

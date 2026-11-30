@@ -1,6 +1,26 @@
 # Telegram alert logic — canonical reference
 
 
+Last reviewed: 2026-11-30 (client display grouping only; prior sections retain their stated scope).
+
+## Client-side signal grouping — 2026-11-30
+
+`web/app.js` (`signalDisplayKey`, `groupSignalRecords`, `filteredSignalPage`)
+groups live RSI, Pin-Bars, BB Pin-Bars, RSI + PB, SMA crosses and legacy momentum
+by strategy, provider/source, market, symbol, timeframe, direction, event candle,
+stage, divergence type, second pivot, pinbar direction and archive state.
+Reference pivots and persisted IDs do not create separate top-level rows.
+Incomplete event identities remain separate. Historical research is unchanged.
+Server-filtered pages are fetched incrementally until the requested client page
+has 50 unique events plus one look-ahead event, or history ends. Cache refresh
+rebuilds grouping from the first cursor. A group spanning loaded pages appears
+only once. Further comparisons are accumulated as additional pages load.
+RSI groups expose each comparison's original inspection, review and state actions;
+summary actions apply only to the first comparison. Other candle strategies retain
+recorded comparison evidence under expandable details. Exact transport repeats
+are removed. Stored records and Telegram qualification, deduplication, routing and
+delivery are unchanged. Deployment verification is reported separately.
+
 ## RSI divergence heading — reviewed 2026-11-26
 
 `alert_display.public_text` uses `Bull/Bear RSI div {TF} {asset}`, preserving

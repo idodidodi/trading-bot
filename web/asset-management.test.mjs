@@ -243,3 +243,21 @@ test('Colmex starts and renders before a slow Assets response completes',async()
  assert.ok(descendants(get('content')).some(e=>e.textContent==='Add tickers'));
  assert.match(text(get('content')),/Terminal connected/);
 });
+
+test('grouped RSI rows expand individual actions and survive tab changes without selecting nested rows',async()=>{
+ const {context,get}=setup(settings);
+ context.fixture={findings:Array.from({length:3},(_,i)=>({id:'comparison-'+i,signal:{symbol:'NEAR/USD',timeframe:'1h',direction:'bearish',pivot2:1000,confirmed_at:2000,pivot1:i,price1:3+i,price2:3,rsi1:60+i,rsi2:85}})),summary:[],has_more:false};
+ context.inspected=[];
+ vm.runInContext("request=async()=>fixture;openCandle=(source,id)=>inspected.push(id);strategyViews.live='rsi'",context);
+ await vm.runInContext("findings('live')",context);
+ let all=descendants(get('content'));
+ assert.equal(all.filter(e=>e.tag==='button'&&e.textContent==='Inspect candles').length,1);
+ const detail=all.find(e=>e.tag==='details'&&text(e).includes('3 reference comparisons'));
+ assert.ok(detail);detail.open=true;detail.ontoggle();
+ all=descendants(get('content'));
+ const inspect=all.filter(e=>e.tag==='button'&&e.textContent==='Inspect candles');assert.equal(inspect.length,4);
+ for(const control of inspect)control.onclick();assert.deepEqual(Array.from(context.inspected),['comparison-0','comparison-1','comparison-2','comparison-0']);
+ all.find(e=>e.tag==='button'&&e.textContent==='Coverage summary').onclick();
+ all.find(e=>e.tag==='button'&&e.textContent==='Finding details').onclick();
+ assert.equal(descendants(get('content')).filter(e=>e.dataset.findingId).length,1);
+});

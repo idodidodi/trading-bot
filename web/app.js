@@ -237,7 +237,7 @@ async function loadAssets(savedAsset=null,savedNotice=''){const loading=settings
 async function mutate(body){try{message('Saving…');const result=await request('/api/assets',{...body,revision:state.revision});await loadAssets();message(result.results.map(r=>r.ticker+': '+r.status).join('; ')+(online?' — pending local scanner':' — saved locally'));}catch(e){message(e.message,true);}}
 function displayTime(ms){return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',dateStyle:'medium',timeStyle:'short'}).format(new Date(ms));}
 function table(headers,rows){const t=node('table'),head=node('tr');for(const h of headers){const th=node('th');th.append(h instanceof Node?h:node('span',h));if(h instanceof Node&&h.dataset.sortState)th.setAttribute('aria-sort',h.dataset.sortState);head.append(th);}t.append(head);for(const row of rows){const tr=node('tr');for(const value of row){const td=node('td');td.append(value instanceof Node?value:node('span',String(value??'')));tr.append(td);}t.append(tr);}const wrap=node('div');wrap.className='scroll';wrap.append(t);return wrap;}
-function selectionTable(headers,rows,ids){const grid=table(headers,rows);for(const [index,tr] of [...grid.querySelectorAll('tr')].slice(1).entries()){const coverage=(state.coverage||[]).filter(r=>r.asset===ids[index]),warning=coverage.filter(r=>/unavailable|insufficient|partial/.test(r.status));if(warning.length)tr.classList.add('error');tr.classList.add('finding-row');tr.tabIndex=0;tr.setAttribute('aria-expanded','false');tr.title='Click for feed and candle coverage';let detail;const toggle=()=>{if(!detail){detail=node('tr');const td=node('td');td.colSpan=headers.length;td.textContent=coverage.length?coverage.map(r=>`${r.timeframe} · ${r.provider} · ${r.status}${r.last_closed_at?' · latest close '+displayTime(r.last_closed_at):''}${r.next_close_at?' · next check '+displayTime(r.next_close_at):''}${r.reason?' · '+r.reason:''}`).join(' | '):'Awaiting the scanner’s first coverage check for this selection.';detail.append(td);tr.after(detail);}else detail.hidden=!detail.hidden;tr.classList.toggle('selected-row',!detail.hidden);tr.setAttribute('aria-expanded',String(!detail.hidden));};tr.onclick=toggle;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}};}return grid;}
+function selectionTable(headers,rows,ids){const grid=table(headers,rows);for(const [index,tr] of [...grid.querySelectorAll('tr')].filter(tr=>tr.parentNode===grid.children[0]).slice(1).entries()){const coverage=(state.coverage||[]).filter(r=>r.asset===ids[index]),warning=coverage.filter(r=>/unavailable|insufficient|partial/.test(r.status));if(warning.length)tr.classList.add('error');tr.classList.add('finding-row');tr.tabIndex=0;tr.setAttribute('aria-expanded','false');tr.title='Click for feed and candle coverage';let detail;const toggle=()=>{if(!detail){detail=node('tr');const td=node('td');td.colSpan=headers.length;td.textContent=coverage.length?coverage.map(r=>`${r.timeframe} · ${r.provider} · ${r.status}${r.last_closed_at?' · latest close '+displayTime(r.last_closed_at):''}${r.next_close_at?' · next check '+displayTime(r.next_close_at):''}${r.reason?' · '+r.reason:''}`).join(' | '):'Awaiting the scanner’s first coverage check for this selection.';detail.append(td);tr.after(detail);}else detail.hidden=!detail.hidden;tr.classList.toggle('selected-row',!detail.hidden);tr.setAttribute('aria-expanded',String(!detail.hidden));};tr.onclick=toggle;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}};}return grid;}
 let page=0,showArchived=false;
 const backtestSort={key:'confirmed_at',order:'asc'};
 const strategyViews={live:'rsi',backtest:'rsi'};
@@ -270,34 +270,56 @@ function matchesSignalAsset(symbol){
 }
 const signalHistoryCache=new Map(),signalCatalogCache=new Map();
 let signalRequestVersion=0,signalLoadingVersion=0;
-// Cache is keyed by the complete filter, never by unfiltered history. Each
-// navigation makes at most one page request; cursors survive cache expiry.
+// Group by the event candle, not its reference pivot or persisted record ID.
+function signalDisplayKey(s,strategy,archived=false){
+ const event=strategy==='rsi'?(s.pivot2??s.confirmed_at):(s.candle_at??s.confirmed_at);
+ if(!s.symbol||!s.direction||event==null||(!s.timeframe&&strategy!=='momentum'))return null;
+ return JSON.stringify([strategy,s.source??'',s.market??'',s.symbol,s.timeframe||'daily',s.direction,event,s.signal_status||'confirmed',s.divergence_type||'regular',s.pivot2??null,s.pinbar_direction??'',archived]);
+}
+function groupSignalRecords(records,key,strategy){
+ const groups=new Map(),result=[];
+ for(const record of records){
+  const signal=key==='findings'?record.signal:record;
+  const identity=signalDisplayKey(signal,strategy,!!record.archived);
+  if(identity===null){result.push(record);continue;}
+  let group=groups.get(identity);
+  if(!group){group={...record,referenceFindings:[]};groups.set(identity,group);result.push(group);}
+  // Ignore transport repeats while retaining independently actionable records.
+  if(!group.referenceFindings.some(r=>record.id!=null?r.id===record.id:JSON.stringify(r)===JSON.stringify(record)))group.referenceFindings.push(record);
+ }
+ return result;
+}
+// Cache server-filtered raw pages, then paginate unique events. Fetch only enough
+// history for the requested page plus one event to determine whether Next exists.
 async function filteredSignalPage(path,key){
  const version=++signalRequestVersion;
  const strategy=key==='findings'?'rsi':path.split('?')[0].split('/').at(-1);
  const filters={strategy,...signalAssetFilter,archived:path.includes('archived=true')};
  const cacheKey=JSON.stringify(filters);
  let entry=signalHistoryCache.get(cacheKey);
- if(!entry){entry={pages:[],pending:new Map(),cursors:[null]};signalHistoryCache.set(cacheKey,entry);}
+ if(!entry||entry.pages.some(p=>Date.now()-p.created>60000)){entry={pages:[],pending:null};signalHistoryCache.set(cacheKey,entry);}
  const targetPage=page;
- if(targetPage>0&&!entry.cursors[targetPage])throw Error('Results changed. Refresh signals to restart pagination.');
- const cached=entry.pages[targetPage];
- if(!cached||Date.now()-cached.created>60000){
-  if(!entry.pending.has(targetPage))entry.pending.set(targetPage,(async()=>{
+ let records=[];
+ for(let count=0;count<=10000;count++){
+  if(version!==signalRequestVersion)throw Object.assign(Error('Superseded signal request'),{superseded:true});
+  records=groupSignalRecords(entry.pages.flatMap(p=>p.data[key]||[]),key,strategy);
+  const last=entry.pages.at(-1)?.data;
+  if(last&&(!last.has_more||records.length>(targetPage+1)*50))break;
+  if(count===10000)throw Error('Signal history exceeds the supported page limit.');
+  if(!entry.pending)entry.pending=(async()=>{
    try{
-    const data=await request('/api/signal-query',{...filters,cursor:entry.cursors[targetPage]});
-    if(cached&&JSON.stringify(cached.data.next_cursor)!==JSON.stringify(data.next_cursor)){
-     entry.pages.length=targetPage+1;entry.cursors.length=targetPage+2;
-    }
-    entry.pages[targetPage]={data,created:Date.now()};
-    entry.cursors[targetPage+1]=data.next_cursor;
-    return data;
-   }finally{entry.pending.delete(targetPage);}
-  })());
-  await entry.pending.get(targetPage);
+    const cursor=last?.next_cursor??null;
+    const data=await request('/api/signal-query',{...filters,cursor});
+    if(data.has_more&&(!(data[key]||[]).length||!data.next_cursor||JSON.stringify(cursor)===JSON.stringify(data.next_cursor)))throw Error('Unable to advance signal pagination. Refresh signals to retry.');
+    entry.pages.push({data,created:Date.now()});
+   }finally{entry.pending=null;}
+  })();
+  await entry.pending;
  }
- if(version!==signalRequestVersion)throw Object.assign(Error('Superseded signal request'),{superseded:true});
- const data=entry.pages[targetPage].data;
+ const last=entry.pages.at(-1).data;
+ page=Math.min(targetPage,Math.max(0,Math.ceil(records.length/50)-1));
+ const data={...entry.pages[0].data,[key]:records.slice(page*50,(page+1)*50),has_more:records.length>(page+1)*50||last.has_more};
+ delete data.total_count;delete data.page_count;delete data.next_cursor;
  const catalogKey=JSON.stringify([strategy,filters.archived]);
  const loadAssets=async()=>{
   let catalog=signalCatalogCache.get(catalogKey);
@@ -409,8 +431,9 @@ async function renderFindings(source){
   });b.className='sort-header';b.dataset.sortState=active?(backtestSort.order==='asc'?'ascending':'descending'):'none';
   b.title=key==='rating'?'Sort by your star rating (unrated last)':key==='evidence'?'Sort by direction, then stage':`Sort by ${label}`;return b;
  }
- const rows=result.findings.map(r=>{const s=r.signal;const detail=node('div');detail.append(node('strong',s.direction.toUpperCase()),node('p',s.stage_description||(s.signal_status==='provisional'?'Candle-close divergence · Telegram alert stage; subsequent candles can invalidate the pivot.':'Structurally confirmed · the following candle confirms the pivot; no additional Telegram alert.')),node('small',`${Number(s.price1.toPrecision(8))} → ${Number(s.price2.toPrecision(8))} · RSI ${s.rsi1.toFixed(2)} → ${s.rsi2.toFixed(2)}${Number.isFinite(s.band_slope_pct)?' · saved outer BB slope '+s.band_slope_pct.toFixed(2)+'%/candle':''}`));if(r.archived)detail.append(node('small','Archived'));const actions=node('div');actions.append(manageAssetButton(s),button('Inspect candles',()=>openCandle(source,r.id)),button('Follow up',()=>{selectFinding(source,r.id);openFollowup(source,r);}));if(source==='live')actions.append(button(r.archived?'Restore':'Archive',()=>changeFinding(r,r.archived?'restore':'archive')),button('Delete',()=>changeFinding(r,'delete')));return[s.symbol,s.timeframe,detail,outcomeCell(r),displayTime(s.confirmed_at),actions,feedback(source,r)];});
- function show(which){panel.replaceChildren();for(const b of tabs.children)b.setAttribute('aria-selected',String(b.textContent===which));if(which==='Finding details'){const grid=table([['Asset','asset'],['Timeframe','timeframe'],['Divergence status','evidence'],['Observed gain / drawdown',null],['Signal time · Israel','confirmed_at'],['Actions',null],['Your review','rating']].map(([label,key])=>sortableHeader(label,key)),rows);for(const [index,tr] of [...grid.querySelectorAll('tr')].slice(1).entries()){tr.classList.add('finding-row');tr.dataset.findingId=result.findings[index].id;tr.classList.toggle('selected-row',selectedFindings[source]===tr.dataset.findingId);tr.setAttribute('aria-selected',String(selectedFindings[source]===tr.dataset.findingId));tr.tabIndex=0;tr.setAttribute('aria-label',`Inspect candles for ${result.findings[index].signal.symbol}`);tr.onclick=e=>{if(!e.target.closest('button,a,input,textarea,select,label'))openCandle(source,result.findings[index].id);};tr.onkeydown=e=>{if(e.target===tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openCandle(source,result.findings[index].id);}};}panel.append(grid);if(!rows.length)panel.append(node('p','No findings in this view yet. Check coverage for unavailable feeds.'));const pager=node('nav');pager.className='pagination';pager.setAttribute('aria-label','Backtest pages');
+ const findingRow=r=>{const s=r.signal;const detail=node('div');detail.append(node('strong',s.direction.toUpperCase()),node('p',s.stage_description||(s.signal_status==='provisional'?'Candle-close divergence · Telegram alert stage; subsequent candles can invalidate the pivot.':'Structurally confirmed · the following candle confirms the pivot; no additional Telegram alert.')),node('small',`${Number(s.price1.toPrecision(8))} → ${Number(s.price2.toPrecision(8))} · RSI ${s.rsi1.toFixed(2)} → ${s.rsi2.toFixed(2)}${Number.isFinite(s.band_slope_pct)?' · saved outer BB slope '+s.band_slope_pct.toFixed(2)+'%/candle':''}`));if(r.archived)detail.append(node('small','Archived'));const actions=node('div');actions.append(manageAssetButton(s),button('Inspect candles',()=>openCandle(source,r.id)),button('Follow up',()=>{selectFinding(source,r.id);openFollowup(source,r);}));if(source==='live')actions.append(button(r.archived?'Restore':'Archive',()=>changeFinding(r,r.archived?'restore':'archive')),button('Delete',()=>changeFinding(r,'delete')));if(r.referenceFindings?.length>1){const comparisons=node('details'),summary=node('summary',`${r.referenceFindings.length} reference comparisons · expand to inspect each`);comparisons.append(summary);comparisons.ontoggle=()=>{if(comparisons.open&&comparisons.children.length===1)comparisons.append(table(['Asset','Timeframe','Divergence status','Observed gain / drawdown','Signal time · Israel','Actions','Your review'],r.referenceFindings.map(findingRow)));};detail.append(comparisons);actions.prepend(node('small','Actions below apply to the first comparison.'));}return[s.symbol,s.timeframe,detail,outcomeCell(r),displayTime(s.confirmed_at),actions,feedback(source,r)];};
+ const rows=result.findings.map(findingRow);
+ function show(which){panel.replaceChildren();for(const b of tabs.children)b.setAttribute('aria-selected',String(b.textContent===which));if(which==='Finding details'){const grid=table([['Asset','asset'],['Timeframe','timeframe'],['Divergence status','evidence'],['Observed gain / drawdown',null],['Signal time · Israel','confirmed_at'],['Actions',null],['Your review','rating']].map(([label,key])=>sortableHeader(label,key)),rows);for(const [index,tr] of [...grid.querySelectorAll('tr')].filter(tr=>tr.parentNode===grid.children[0]).slice(1).entries()){tr.classList.add('finding-row');tr.dataset.findingId=result.findings[index].id;tr.classList.toggle('selected-row',selectedFindings[source]===tr.dataset.findingId);tr.setAttribute('aria-selected',String(selectedFindings[source]===tr.dataset.findingId));tr.tabIndex=0;tr.setAttribute('aria-label',`Inspect candles for ${result.findings[index].signal.symbol}`);tr.onclick=e=>{if(!e.target.closest('button,a,input,textarea,select,label,details'))openCandle(source,result.findings[index].id);};tr.onkeydown=e=>{if(e.target===tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openCandle(source,result.findings[index].id);}};}panel.append(grid);if(!rows.length)panel.append(node('p','No findings in this view yet. Check coverage for unavailable feeds.'));const pager=node('nav');pager.className='pagination';pager.setAttribute('aria-label','Backtest pages');
   const go=(target)=>{page=target;findings(source).catch(e=>message(e.message,true));};
   const pages=Math.max(result.page_count??(page+Number(result.has_more)),1);const addPage=(label,target,current=false,disabled=false)=>{const b=button(label,()=>go(target));b.disabled=disabled;if(current)b.setAttribute('aria-current','page');pager.append(b);};
   if(source==='backtest'){
@@ -832,7 +855,7 @@ async function momentumFindings(source){
   content.append(exportCSVButton('momentum-backtest-results',async()=>data.signals||[]));
  }
  if(source==='live')content.append(signalAssetControls([...new Set((data.signals||[]).map(s=>s.symbol))].sort()));
- const signals=(data.signals||[]).filter(s=>source!=='live'||matchesSignalFilters({...s,timeframe:s.timeframe||'daily'})),market=node('select');market.setAttribute('aria-label','Momentum market');
+ const signals=(source==='live'?groupSignalRecords(data.signals||[],'signals','momentum'):(data.signals||[])).filter(s=>source!=='live'||matchesSignalFilters({...s,timeframe:s.timeframe||'daily'})),market=node('select');market.setAttribute('aria-label','Momentum market');
  for(const [key,name] of [['all','Stocks and crypto'],['stock','US stocks'],['crypto','Crypto']]){const o=node('option',name);o.value=key;market.append(o);}
  const panel=node('section');content.append(market,panel);
  const price=v=>Number(v.toPrecision(7));
@@ -852,7 +875,7 @@ async function pinBarFindings(strategy='pin-bars'){
  content.append(node('p',cross?'50-day / 200-day close-based SMA · golden and death crosses · completed daily candles only.':combined?'RSI Divergence and PinBars · next candle only · opposite wick shape · no EMA filters · direction follows RSI.':bb?`BB ${data.rules.bb_period}/${data.rules.bb_multiplier} · wick > ${data.rules.ratio} × body${wickLimit} · bullish lower-BB touch or bearish upper-BB touch · no EMA filters.`:`EMA ${data.rules.fast}/${data.rules.slow} · wick > ${data.rules.ratio} × body${wickLimit} · touch either EMA · confirmed at the signal candle close.`));
  content.append(node('p',data.scanned_at?'Latest scan: '+displayTime(data.scanned_at):'Awaiting the first scan.'));
  if(online&&strategy!=='ma-cross')content.append(node('p',`Hosted results show up to the latest ${data.mirror_limit??500} synced signals.`));
- const rows=data.signals.map(s=>{const evidence=node('details');evidence.append(node('summary','Candle evidence'),node('p',`OHLC: ${s.open} / ${s.high} / ${s.low} / ${s.close}`),node('p',pinBarEvidence(s)),node('p',`Source: ${s.source} · candle: ${displayTime(s.candle_at)} · ${s.rules.seed} · version: ${s.version}`));return [s.symbol,s.timeframe,s.direction.toUpperCase(),displayTime(s.confirmed_at),evidence,manageAssetButton(s)];});
+ const rows=data.signals.map(s=>{const evidence=node('details');evidence.append(node('summary','Candle evidence'),node('p',`OHLC: ${s.open} / ${s.high} / ${s.low} / ${s.close}`),node('p',pinBarEvidence(s)),node('p',`Source: ${s.source} · candle: ${displayTime(s.candle_at)} · ${s.rules.seed} · version: ${s.version}`));if(s.referenceFindings?.length>1){const variants=node('details');variants.append(node('summary',`${s.referenceFindings.length} recorded comparisons`));for(const variant of s.referenceFindings)variants.append(node('p',pinBarEvidence(variant)));evidence.append(variants);}return [s.symbol,s.timeframe,s.direction.toUpperCase(),displayTime(s.confirmed_at),evidence,manageAssetButton(s)];});
  content.append(table(['Asset','Timeframe','Direction','Confirmed','Evidence','Actions'],rows));
  if(!rows.length)content.append(node('p',`No new ${title} signals recorded. The first successful scan establishes a baseline.`));
  const nav=node('div');if(page>0)nav.append(button('Previous',()=>{page--;findings('live').catch(e=>message(e.message,true));}));if(data.has_more)nav.append(button('Next',()=>{page++;findings('live').catch(e=>message(e.message,true));}));content.append(nav);
