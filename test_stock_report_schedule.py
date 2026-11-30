@@ -23,10 +23,10 @@ def run_at(value, job):
 
 
 class ScheduleTests(unittest.TestCase):
-    def test_daily_waits_for_close_data_and_has_only_rsi_strategies(self):
+    def test_daily_waits_for_close_data_and_includes_standard_pin_bars(self):
         self.assertNotIn('daily', reports.due(ny('2026-11-23T16:19:59')))
         run = run_at('2026-11-23T16:20:00', 'daily')
-        self.assertEqual(run['strategies'], ['rsi','rsi-pb'])
+        self.assertEqual(run['strategies'], ['rsi','rsi-pb','pin-bars'])
         self.assertEqual(run['cutoff'], ny('2026-11-23T16:00:00'))
         self.assertEqual(run['period']['start'], ny('2026-11-23T00:00:00'))
         self.assertEqual(run['period']['end'], ny('2026-11-24T00:00:00'))
@@ -80,13 +80,38 @@ class ScheduleTests(unittest.TestCase):
         future=Candle(start+86400_000,end+86400_000,10,14,9,12)
         signal=dict(direction='bullish',pivot2=start,candle_at=start,confirmed_at=end)
         with patch('scanner.detect',return_value=[signal]) as rsi,patch('rsi_pb.detect',return_value=[signal]) as pb, \
-             patch('pin_bars.detect') as pin,patch('bb_pin_bars.detect') as bb:
+             patch('pin_bars.detect',return_value=[signal]) as pin,patch('bb_pin_bars.detect') as bb:
             rows,coverage=reports.evaluate('AAPL',bars+[future],run)
-        self.assertEqual({r['strategy'] for r in rows},{'rsi','rsi-pb'})
-        self.assertEqual(len(coverage),2)
+        self.assertEqual({r['strategy'] for r in rows},{'rsi','rsi-pb','pin-bars'})
+        self.assertEqual(len(coverage),3)
         self.assertEqual(rsi.call_args.args[0],bars)
         self.assertEqual(pb.call_args.args[0],bars)
-        pin.assert_not_called();bb.assert_not_called()
+        self.assertEqual(pin.call_args.args[0],bars)
+        bb.assert_not_called()
+
+    def test_daily_includes_first_session_after_monday_holiday_and_following_days(self):
+        self.assertNotIn('daily',reports.due(ny('2026-09-07T16:20:00'))) # Labor Day
+        for day in ('2026-09-08','2026-09-09','2026-11-30'):
+            run=run_at(day+'T16:20:00','daily')
+            self.assertEqual(run['strategies'],['rsi','rsi-pb','pin-bars'])
+
+    def test_daily_pin_pdf_and_no_match_are_closed_and_exclude_bb(self):
+        run=run_at('2026-11-23T16:20:00','daily')
+        run['membership']=fixture()['membership']
+        run['rows']=[dict(strategy='pin-bars',direction='bullish',ticker='AAPL',
+                         name='Apple',sector='Technology',open=100,close=102,
+                         start=ny('2026-11-23T09:30:00'),end=run['cutoff'])]
+        run['coverage']=[dict(ticker='AAPL',strategy=s,reason='') for s in run['strategies']]
+        docs=reports.artifacts(run)
+        pin=next(d for d in docs if d['strategy']=='pin-bars')
+        text=PdfReader(BytesIO(pin['content'])).pages[0].extract_text()
+        self.assertIn('Pin Bars / BULLISH',text)
+        self.assertIn('Close (USD)',text)
+        self.assertNotIn('PROVISIONAL',text)
+        empty=PdfReader(BytesIO(docs[-1]['content'])).pages[0].extract_text()
+        self.assertIn('Pin Bars',empty)
+        self.assertIn('Bearish',empty)
+        self.assertNotIn('BB Pin Bars',empty)
 
     def test_preclose_evaluation_and_pdf_labels(self):
         run=run_at('2026-11-27T11:00:00','weekly-preclose')
@@ -200,7 +225,7 @@ class PersistenceTests(PostgresTestCase):
         with self.store.connect() as db:
             payloads=[json.loads(r[0]) for r in db.execute('SELECT payload FROM stock_report_runs')]
         self.assertEqual(len(payloads),3)
-        self.assertEqual({tuple(p['strategies']) for p in payloads},{reports.PIN_STRATEGIES,reports.RSI_STRATEGIES})
+        self.assertEqual({tuple(p['strategies']) for p in payloads},{reports.PIN_STRATEGIES,(*reports.RSI_STRATEGIES,'pin-bars')})
 
     def test_expired_preclose_never_delivers_after_close(self):
         self.execute(ny('2026-11-27T11:00:00'),RuntimeError('transport'))

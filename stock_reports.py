@@ -30,12 +30,13 @@ def schedules(now):
     ny = local.astimezone(NY)
     jobs = {}
 
-    def add(name, frame, mode, scheduled, expires):
+    def add(name, frame, mode, scheduled, expires, strategies=None):
         if scheduled.timestamp() * 1000 <= now < expires.timestamp() * 1000:
             jobs[name] = dict(frame=frame, mode=mode,
                 day=scheduled.astimezone(ZONE).date().isoformat(),
                 scheduled_at=int(scheduled.timestamp()*1000), expires_at=int(expires.timestamp()*1000),
-                strategies=list(PIN_STRATEGIES if mode == 'preclose' else RSI_STRATEGIES))
+                strategies=list(strategies if strategies is not None else
+                                PIN_STRATEGIES if mode == 'preclose' else RSI_STRATEGIES))
 
     morning = datetime.combine(local.date(), wall_time(8), ZONE)
     midnight = datetime.combine(local.date()+timedelta(days=1), wall_time.min, ZONE)
@@ -47,7 +48,8 @@ def schedules(now):
     if stock_trading_day(day):
         close = stock_close(day)
         add('daily', 'daily', 'closed', close+CLOSE_DELAY,
-            datetime.combine(day+timedelta(days=1), wall_time.min, NY))
+            datetime.combine(day+timedelta(days=1), wall_time.min, NY),
+            strategies=(*RSI_STRATEGIES, 'pin-bars'))
         friday = day+timedelta(days=4-day.weekday())
         if day == previous_session(friday):
             add('weekly-preclose', 'weekly', 'preclose', close-timedelta(hours=2), close)

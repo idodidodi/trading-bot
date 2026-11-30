@@ -1,8 +1,23 @@
 # Telegram alert logic — canonical reference
 
-Reviewed **2026-11-23** for local stock-report schedules, daily RSI PDFs and market-cap metadata (not deployed); **2026-11-23** for additive NEAR routing (local, not deployed); **2026-11-22** for the prepared trend-only pin-bar correction; **2026-11-21** for the locally prepared NEAR 5m RSI14 override (not deployed); **2026-11-20** for regular/hidden RSI and the explicit NEAR-only Telegram subscription (source and rollout requirements reviewed); **2026-11-19** for Pin-Bar candle photos and caption controls; **2026-11-19** for staged Clerk identity handling (local only, not deployed); **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
+Reviewed **2026-11-30** for local daily standard Pin Bars, preserved every-session RSI and dedicated periodic routing; **2026-11-23** for local stock-report schedules, daily RSI PDFs and market-cap metadata (not deployed); **2026-11-23** for additive NEAR routing (local, not deployed); **2026-11-22** for the prepared trend-only pin-bar correction; **2026-11-21** for the locally prepared NEAR 5m RSI14 override (not deployed); **2026-11-20** for regular/hidden RSI and the explicit NEAR-only Telegram subscription (source and rollout requirements reviewed); **2026-11-19** for Pin-Bar candle photos and caption controls; **2026-11-19** for staged Clerk identity handling (local only, not deployed); **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
 
-## S&P 500 PDF reports — local update, production not yet verified (2026-11-23)
+## S&P 500 PDF reports — local update, daily Pin Bars not deployed (2026-11-30)
+
+
+Read-only production checks on 2026-11-30 confirmed stock reports enabled and the
+existing dedicated destination `Periodic Stocks Reports` (`-5347004785`). At the
+user's explicit request, report-only functions evaluated the latest completed
+session, 2026-11-27, using refreshed membership (503 securities). Telegram accepted
+RSI bullish/bearish PDFs (3/29 matches), standard Pin Bars bullish/bearish PDFs
+(64/15 matches), and a coverage PDF: message IDs 6053–6057. SKYD and VYLR lacked
+RSI history; all 503 had sufficient Pin Bars history. Limited warm-up and missing
+market caps are disclosed. All 13 PDF pages were visually checked before sending.
+This one-off used the installed detectors and explicit `send_document` destination,
+with local send receipts and no automatic retry of ambiguous attempts; it did not
+use the worker's durable delivery ledger or alter its daily-run state. No production
+database writes, additional worker, service restart, source deployment or orders
+were involved. Recurring daily Pin Bars still require approved deployment.
 
 Sources: `stock_reports.schedules/period/new_run/evaluate/process/artifacts/eligible`,
 `stock_report_data.fetch_batch/fetch_preclose/market_caps`, `stock_report_pdf.render`,
@@ -12,10 +27,17 @@ Sources: `stock_reports.schedules/period/new_run/evaluate/process/artifacts/elig
   runs without price preselection or portfolio exclusion. It writes report rows and
   PDF bytes only: it never creates live signals, orders, strategy baselines or pending
   RSI + PB setups. Permanent-asset alert behavior is unchanged.
-- **Daily RSI divergence and RSI + PB:** each US trading session, scheduled 20 minutes
+- **Daily RSI divergence, RSI + PB and standard Pin Bars:** each US trading session, scheduled 20 minutes
   after the regular close to allow closing data to arrive. Only completed daily candles
-  are evaluated. Each strategy/direction has its own matching PDF (up to four), with all
-  matching stocks in that PDF. No daily standalone Pin Bars or BB Pin Bars reports.
+  are evaluated. Each strategy/direction has its own matching PDF (up to six), with all
+  matching stocks in that PDF. RSI remains enabled every session, including the first
+  session of a week and Tuesday after a Monday holiday. Daily BB Pin Bars are excluded.
+  Standard Pin Bars reuse `pin_bars.detect` and its unchanged EMA 8/21, wick and touch
+  rules, including the bullish trend-filter override; no RSI condition is added.
+  Existing saved runs retain their snapshotted strategies and documents; adding this
+  strategy does not reopen or replay previously completed RSI reports. New daily runs
+  include Pin Bars. Dedicated PDF routing in local `telegram_documents.deliver_document`
+  now matches the already-deployed routing verified in production on 2026-11-30; no group migration is needed.
 - **Weekly/monthly standalone Pin Bars and BB Pin Bars:** existing matching PDFs move
   to two hours before close on the last trading session of the week/month. Both bullish
   and bearish directions remain separate. The later Sunday/first-of-month run no longer
@@ -77,6 +99,7 @@ mocked. The upgrade was rerun over the old timeframe constraint and retained sav
 Single-page and 100-stock multipage PDF previews were rendered and visually inspected.
 No production scanner was started and no test alerts/orders were sent.
 This section describes local code only; it does not claim this release is running in production.
+
 
 ## Additive NEAR routing — prepared locally (2026-11-23)
 
