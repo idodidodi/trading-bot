@@ -19,7 +19,7 @@ for name in ('web','skills','cloud'):
     if name=='cloud':
         (dest/name).mkdir();shutil.copy2(src/name/'browser-config.json',dest/name/'browser-config.json')
     else:shutil.copytree(src/name,dest/name)
-for name in ('scanner.json','stock_universe.json','tradingview_template.pine','requirements-runtime.txt','.env.postgres.example','POSTGRES_MIGRATION.md'):
+for name in ('scanner.json','stock_universe.json','custom-report-stocks.txt','tradingview_template.pine','requirements-runtime.txt','.env.postgres.example','POSTGRES_MIGRATION.md'):
     shutil.copy2(src/name,dest/name)
 PY
 python3 -m venv "$new_install/.venv"

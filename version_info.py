@@ -23,7 +23,7 @@ def component(path):
     if path in UI_FILES:
         return 'ui'
     if (('/' not in path and path.endswith('.py') and not path.startswith('test_'))
-            or path.startswith('skills/') or path in ('scanner.json', 'stock_universe.json')):
+            or path.startswith('skills/') or path in ('scanner.json', 'stock_universe.json', 'custom-report-stocks.txt')):
         return 'scanner'
 
 
@@ -38,7 +38,7 @@ def fingerprints(entries):
 def build_manifest(root):
     root = Path(root)
     entries = {}
-    for path in list(root.glob('*.py')) + list((root/'skills').rglob('*')) + [root/p for p in UI_FILES | {'scanner.json', 'stock_universe.json'}]:
+    for path in list(root.glob('*.py')) + list((root/'skills').rglob('*')) + [root/p for p in UI_FILES | {'scanner.json', 'stock_universe.json', 'custom-report-stocks.txt'}]:
         if not path.is_file():continue
         name = path.relative_to(root).as_posix()
         if not component(name):continue

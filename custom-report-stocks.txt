@@ -1,0 +1,181 @@
+Ticker,Company_Name,Subsector
+AAPL,Apple Inc.,Hardware & Consumer Electronics
+ACLS,Axcelis Technologies Inc.,Semiconductor Equipment
+ACN,Accenture plc,IT Services & Consulting
+ADBE,Adobe Inc.,Enterprise Software
+ADI,Analog Devices Inc.,Semiconductors
+ADSK,Autodesk Inc.,Enterprise Software
+AGYS,Agilysys Inc.,Enterprise Software
+AKAM,Akamai Technologies Inc.,Cloud & Security
+ALAB,Astera Labs Inc.,Semiconductors
+ALGM,Allegro MicroSystems Inc.,Semiconductors
+ALRM,Alarm.com Holdings Inc.,Cloud & Security
+AMAT,Applied Materials Inc.,Semiconductor Equipment
+AMBA,Ambarella Inc.,Semiconductors
+AMD,Advanced Micro Devices Inc.,Semiconductors
+AMKR,Amkor Technology Inc.,Semiconductor Equipment
+ANET,Arista Networks Inc.,Networking & Communications
+APH,Amphenol Corp.,Electronic Components
+APP,AppLovin Corp.,Software & AdTech
+ARW,Arrow Electronics Inc.,IT Distribution
+ATEN,A10 Networks Inc.,Networking & Security
+AVGO,Broadcom Inc.,Semiconductors; Semiconductors & Networking
+AVT,Avnet Inc.,IT Distribution
+BAH,Booz Allen Hamilton Holding Corp.,IT Services & Defense
+BB,BlackBerry Ltd.,Cybersecurity & IoT
+BILL,BILL Holdings Inc.,Enterprise Software
+BMI,Badger Meter Inc.,Electronic Instruments
+BOX,Box Inc.,Cloud Software
+BSY,Bentley Systems Inc.,Enterprise Software
+CALX,Calix Inc.,Networking & Communications
+CCC,CCC Intelligent Solutions,Enterprise Software
+CDNS,Cadence Design Systems Inc.,Enterprise Software
+CDW,CDW Corp.,IT Distribution
+CGNX,Cognex Corp.,Hardware & Instruments
+CHKP,Check Point Software Technologies,Cybersecurity
+CIEN,Ciena Corp.,Networking & Communications
+CLSK,CleanSpark Inc.,Cloud & Digital Infrastructure
+COHR,Coherent Corp.,Optical & Semiconductors
+CRDO,Credo Technology Group Holding Ltd.,Semiconductors
+CRM,Salesforce Inc.,Enterprise Software
+CRUS,Cirrus Logic Inc.,Semiconductors
+CRWD,CrowdStrike Holdings Inc.,Cybersecurity
+CSCO,Cisco Systems Inc.,Networking & Communications; Networking & Security
+CTSH,Cognizant Technology Solutions Corp.,IT Services & Consulting
+CVLT,Commvault Systems Inc.,Cybersecurity & Data
+DASH,DoorDash Inc.,Consumer Tech & Platforms
+DDOG,Datadog Inc.,Enterprise Software
+DELL,Dell Technologies Inc.,Hardware & Storage
+DLB,Dolby Laboratories Inc.,Audio & Software
+DOCU,DocuSign Inc.,Enterprise Software
+DT,Dynatrace Inc.,Enterprise Software
+ENPH,Enphase Energy Inc.,Semiconductors & Solar
+ENTG,Entegris Inc.,Semiconductor Equipment
+EPAM,EPAM Systems Inc.,IT Services & Consulting
+EROC,,
+ESTC,Elastic NV,Cloud & Data Software
+EXTR,Extreme Networks Inc.,Networking & Communications
+FFIV,F5 Inc.,Networking & Security
+FICO,Fair Isaac Corp.,Enterprise Software
+FLEX,Flex Ltd.,Electronic Manufacturing
+FROG,JFrog Ltd.,Enterprise Software
+FSLR,First Solar Inc.,Semiconductors & Solar
+FSLY,Fastly Inc.,Cloud & Edge Security
+FTNT,Fortinet Inc.,Cybersecurity
+GD,General Dynamics Corp.,Defense & Aerospace
+GDDY,GoDaddy Inc.,Internet Infrastructure
+GEN,Gen Digital Inc.,Cybersecurity
+GLW,Corning Inc.,Electronic Components
+GOOG,Alphabet Inc. (Class C),Interactive Media & Platforms
+GOOGL,Alphabet Inc. (Class A),Interactive Media & Platforms
+GTLB,GitLab Inc.,Enterprise Software
+GWRE,Guidewire Software Inc.,Enterprise Software
+HOOD,,
+HPE,Hewlett Packard Enterprise Co.,Hardware & Storage
+HPQ,HP Inc.,Hardware & Storage
+HUBS,HubSpot Inc.,Enterprise Software
+IBM,International Business Machines Corp.,IT Services & Cloud
+ICHR,Ichor Holdings Ltd.,Semiconductor Equipment
+IDCC,InterDigital Inc.,Networking & Licensing
+INFY,Infosys Ltd.,IT Services & Consulting
+INTC,Intel Corp.,Semiconductors
+INTU,Intuit Inc.,Enterprise Software
+IONQ,IonQ Inc.,Quantum Computing
+IOT,Samsara Inc.,Cloud & IoT Software
+IT,Gartner Inc.,IT Research & Advisory
+ITRI,Itron Inc.,Hardware & Instruments
+JBL,Jabil Inc.,Electronic Manufacturing
+KEYS,Keysight Technologies Inc.,Electronic Instruments
+KLAC,KLA Corp.,Semiconductor Equipment
+KLIC,Kulicke & Soffa Industries,Semiconductor Equipment
+LDOS,Leidos Holdings Inc.,IT Services & Defense
+LFUS,Littelfuse Inc.,Electronic Components
+LITE,Lumentum Holdings Inc.,Optical & Networking
+LRCX,Lam Research Corp.,Semiconductor Equipment
+LSCC,Lattice Semiconductor Corp.,Semiconductors
+MANH,Manhattan Associates Inc.,Enterprise Software
+MCHP,Microchip Technology Inc.,Semiconductors
+MDB,MongoDB Inc.,Cloud & Data Software
+META,Meta Platforms Inc.,Interactive Media & Platforms
+MIR,Mirion Technologies Inc.,Electronic Instruments
+MITK,Mitek Systems Inc.,Cybersecurity
+MKSI,MKS Instruments Inc.,Semiconductor Equipment
+MPWR,Monolithic Power Systems Inc.,Semiconductors
+MRVL,Marvell Technology Inc.,Semiconductors
+MSFT,Microsoft Corp.,Enterprise Software
+MSI,Motorola Solutions Inc.,Networking & Communications
+MSTR,Strategy Inc.,Enterprise Software
+MTSI,MACOM Technology Solutions,Semiconductors
+MU,Micron Technology Inc.,Semiconductors
+NET,Cloudflare Inc.,Cybersecurity & Cloud
+NOC,Northrop Grumman Corp.,Defense & Aerospace
+NOW,ServiceNow Inc.,Enterprise Software
+NSIT,Insight Enterprises Inc.,IT Distribution
+NTAP,NetApp Inc.,Hardware & Storage
+NTNX,Nutanix Inc.,Cloud & Data Software
+NTSK,Netskope Inc.,Cybersecurity
+NVDA,NVIDIA Corp.,Semiconductors
+NXPI,NXP Semiconductors NV,Semiconductors
+OKTA,Okta Inc.,Cybersecurity
+ON,ON Semiconductor Corp.,Semiconductors
+ORCL,Oracle Corp.,Enterprise Software
+OSPN,OneSpan Inc.,Cybersecurity
+OTEX,Open Text Corp.,Enterprise Software
+PANW,Palo Alto Networks Inc.,Cybersecurity
+PATH,UiPath Inc.,Enterprise Software
+PCOR,Procore Technologies Inc.,Enterprise Software
+PLTR,Palantir Technologies Inc.,Enterprise Software
+PLXS,Plexus Corp.,Electronic Manufacturing
+PSTG,Pure Storage / Everpure Inc.,Hardware & Storage
+PTC,PTC Inc.,Enterprise Software
+QCOM,Qualcomm Inc.,Semiconductors
+QLYS,Qualys Inc.,Cybersecurity
+RAL,Ralliant Corp.,Electronic Instruments
+RBRK,Rubrik Inc.,Cybersecurity & Data
+RDWR,Radware Ltd.,Cybersecurity
+RGTI,Rigetti Computing Inc.,Quantum Computing
+RIOT,Riot Platforms Inc.,Cloud & Digital Infrastructure
+RMBS,Rambus Inc.,Semiconductors
+RNG,RingCentral Inc.,Cloud Software
+ROP,Roper Technologies Inc.,Enterprise Software
+RPD,Rapid7 Inc.,Cybersecurity
+S,SentinelOne Inc.,Cybersecurity
+SAIC,Science Applications International,IT Services & Defense
+SAIL,SailPoint Inc.,Cybersecurity
+SANM,Sanmina Corp.,Electronic Manufacturing
+SITM,SiTime Corp.,Semiconductors
+SLAB,Silicon Laboratories Inc.,Semiconductors
+SMCI,Super Micro Computer Inc.,Hardware & Storage
+SMTC,Semtech Corp.,Semiconductors
+SNDK,Sandisk Corp.,Hardware & Storage
+SNOW,Snowflake Inc.,Cloud & Data Software
+SNPS,Synopsys Inc.,Enterprise Software
+SNX,TD Synnex Corp.,IT Distribution
+SSNC,SS&C Technologies Holdings Inc.,Enterprise Software
+STX,Seagate Technology Holdings plc,Hardware & Storage
+SWKS,Skyworks Solutions Inc.,Semiconductors
+TDY,Teledyne Technologies Inc.,Electronic Instruments
+TEAM,Atlassian Corp.,Enterprise Software
+TEL,TE Connectivity plc,Electronic Components
+TENB,Tenable Holdings Inc.,Cybersecurity
+TER,Teradyne Inc.,Semiconductor Equipment
+TEVA,,
+TRMB,Trimble Inc.,Hardware & Instruments
+TSEM,,
+TSLA,,
+TTMI,TTM Technologies Inc.,Electronic Manufacturing
+TWLO,Twilio Inc.,Cloud Software
+TXN,Texas Instruments Inc.,Semiconductors
+TYL,Tyler Technologies Inc.,Enterprise Software
+U,Unity Software Inc.,Enterprise Software
+VIAV,Viavi Solutions Inc.,Networking & Instruments
+VRNS,Varonis Systems Inc.,Cybersecurity
+VRSN,VeriSign Inc.,Internet Infrastructure
+VSAT,Viasat Inc.,Networking & Communications
+WDAY,Workday Inc.,Enterprise Software
+WDC,Western Digital Corp.,Hardware & Storage
+WGS,,
+ZBRA,Zebra Technologies Corp.,Hardware & Instruments
+ZETA,Zeta Global Holdings Corp.,Enterprise Software
+ZM,Zoom Communications Inc.,Cloud Software
+ZS,Zscaler Inc.,Cybersecurity

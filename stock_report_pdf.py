@@ -33,10 +33,11 @@ def render(run, strategy=None, direction=None, rows=(), empty=(), issues=()):
     heading = ParagraphStyle('heading', parent=small, fontName='Helvetica-Bold', fontSize=23, leading=28, spaceAfter=8)
     label = ParagraphStyle('label', parent=small, fontName='Helvetica-Bold', fontSize=10, leading=14, spaceAfter=6, keepWithNext=True)
     title = f'{LABELS[strategy]} / {direction.upper()}' if strategy else 'Coverage notes' if issues else 'No matches'
+    group_label = run.get('report_group', {}).get('label', 'S&P 500')
     period = run['period']
     preclose = run.get('mode') == 'preclose'
     scheduled = stamp(run['scheduled_at']) if run.get('scheduled_at') else run['day']+' 08:00 Israel time'
-    story = [Paragraph(f'S&amp;P 500 / {run["frame"].upper()} STOCK REPORT', label),
+    story = [Paragraph(f'{escape(group_label)} / {run["frame"].upper()} STOCK REPORT', label),
              Paragraph(escape(title), heading),
              Paragraph(f'Period: {escape(period["label"])} | Scheduled: {escape(scheduled)}', small),
              Paragraph('Candle prices: USD, split-adjusted. Source: Alpaca '+escape(run['feed'].upper())+'. Times: Asia/Jerusalem.', small)]
@@ -89,7 +90,8 @@ def render(run, strategy=None, direction=None, rows=(), empty=(), issues=()):
     for (start,end), items in sorted(groups.items()):
         end_label = 'Snapshot' if preclose else 'Close'
         candle = Paragraph(f'CANDLE PERIOD - applies to the stocks below<br/>Open: {stamp(start)} &nbsp;&nbsp; {end_label}: {stamp(end)}', label)
-        data = [['Ticker','Stock name','Open (USD)','Latest price (USD)' if preclose else 'Close (USD)','Sector','Market cap (USD)']]
+        data = [['Ticker','Stock name','Open (USD)','Latest price (USD)' if preclose else 'Close (USD)',
+                 'Subsector' if run.get('report_group') else 'Sector','Market cap (USD)']]
         caps = run.get('market_caps', {}).get('values', {})
         data += [[r['ticker'],r['name'],f'{r["open"]:,.2f}',f'{r["close"]:,.2f}',r['sector'],
                   market_cap(caps.get(r['ticker'], {}).get('usd'))] for r in sorted(items,key=lambda r:r['ticker'])]
@@ -106,8 +108,8 @@ def render(run, strategy=None, direction=None, rows=(), empty=(), issues=()):
     def footer(canvas, doc):
         canvas.setStrokeColor(colors.HexColor('#DDE4E9'));canvas.line(32,35,810,35)
         canvas.setFillColor(navy);canvas.setFont('Helvetica',8)
-        canvas.drawString(32,23,'S&P 500 | '+run['frame'].title()+' | '+title)
+        canvas.drawString(32,23,group_label+' | '+run['frame'].title()+' | '+title)
         canvas.drawRightString(810,23,str(doc.page))
     SimpleDocTemplate(out,pagesize=landscape(A4),leftMargin=32,rightMargin=32,topMargin=30,bottomMargin=49,
-                      title='S&P 500 '+run['frame']+' - '+title).build(story,onFirstPage=footer,onLaterPages=footer)
+                      title=group_label+' '+run['frame']+' - '+title).build(story,onFirstPage=footer,onLaterPages=footer)
     return out.getvalue()

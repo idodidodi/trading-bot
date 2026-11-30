@@ -28,7 +28,7 @@ def main():
     if sys.platform=='win32':command.append('--windowed')
     if not TRADING:
         for package in ('psycopg','psycopg_binary','psycopg_pool','reportlab'):command+=['--collect-all',package]
-        for source,target in [('web','web'),('skills','skills'),('cloud/browser-config.json','cloud'),('scanner.json','.'),('stock_universe.json','.'),('tradingview_template.pine','.'),('.env.example','.'),('alert-symbol-map.xml','.')]:
+        for source,target in [('web','web'),('skills','skills'),('cloud/browser-config.json','cloud'),('scanner.json','.'),('stock_universe.json','.'),('custom-report-stocks.txt','.'),('tradingview_template.pine','.'),('.env.example','.'),('alert-symbol-map.xml','.')]:
             command+=['--add-data',source+separator+target]
     subprocess.run(command+[ENTRY],check=True)
     binary=ROOT/'dist'/(NAME+('.exe' if sys.platform=='win32' else ''))

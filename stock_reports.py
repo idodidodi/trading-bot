@@ -169,7 +169,9 @@ def expected_close(p):
 def artifacts(run):
     from stock_report_pdf import render, LABELS
     docs=[]; empty=[]
-    prefix=f'sp500-{run["frame"]}-{run["day"]}'
+    group = run.get('report_group', {})
+    label = group.get('label', 'S&P 500')
+    prefix=f'{group.get("id", "sp500")}-{run["frame"]}-{run["day"]}'
     if run.get('mode') == 'preclose':
         prefix += '-preclose'
     qualifier = ' | Provisional' if run.get('mode') == 'preclose' else ''
@@ -178,12 +180,12 @@ def artifacts(run):
             rows=[r for r in run['rows'] if r['strategy']==strategy and r['direction']==direction]
             if rows:
                 docs.append(dict(filename=f'{prefix}-{strategy}-{direction}.pdf',strategy=strategy,
-                                 caption=f'S&P 500 {run["frame"]} | {LABELS[strategy]} | {direction}'+qualifier,
+                                 caption=f'{label} {run["frame"]} | {LABELS[strategy]} | {direction}'+qualifier,
                                  content=render(run,strategy,direction,rows)))
             elif any(c['strategy']==strategy and not c.get('reason') for c in run['coverage']):
                 empty.append((strategy,direction))
     if empty:
-        docs.append(dict(filename=f'{prefix}-no-matches.pdf',strategy=None,caption=f'S&P 500 {run["frame"]} | No matches in evaluated stocks'+qualifier,
+        docs.append(dict(filename=f'{prefix}-no-matches.pdf',strategy=None,caption=f'{label} {run["frame"]} | No matches in evaluated stocks'+qualifier,
                          content=render(run,empty=empty)))
     issues=[i for i in run['coverage'] if i.get('reason')]
     # Short histories above minimum remain valid but disclose their limited warm-up.
@@ -193,7 +195,7 @@ def artifacts(run):
         if meta['name']=='Unavailable' or meta['sector']=='Unavailable':
             issues.append(dict(ticker=ticker,reason='Company name or sector metadata unavailable'))
     if issues:
-        docs.append(dict(filename=f'{prefix}-coverage.pdf',strategy=None,caption=f'S&P 500 {run["frame"]} | Coverage notes'+qualifier,
+        docs.append(dict(filename=f'{prefix}-coverage.pdf',strategy=None,caption=f'{label} {run["frame"]} | Coverage notes'+qualifier,
                          content=render(run,issues=issues)))
     return docs
 
@@ -236,11 +238,23 @@ def run_due(store, config, rules, now=None, stop=None):
             return
         process(store,frame,rules,now,stop)
 
+    # The additional universe has separate report identities and frozen membership.
+    # Run it after the existing jobs so their scheduling and progress take priority.
+    if not config.get('stock_reports', {}).get('custom_stocks', False):
+        return
+    from custom_stock_reports import run_due as run_custom
+    try:
+        run_custom(store, rules, now, stop)
+    except (DatabaseError, *RETRYABLE):
+        raise
+    except (ValueError, OSError):
+        store.log('Custom stock reports unavailable', 'Check custom-report-stocks.txt')
 
-def process(store, frame, rules, now, stop):
+
+def process(store, frame, rules, now, stop, *, job=None):
     from stock_report_data import membership, fetch_batch, fetch_preclose, market_caps
     from postgres_store import assert_worker
-    job = schedules(now).get(frame)
+    job = schedules(now).get(frame) if job is None else job
     if job is None:
         return
     day = job['day']
@@ -257,7 +271,7 @@ def process(store, frame, rules, now, stop):
         assert_worker(store)
         if 'membership' not in run:
             with store.connect() as db:
-                previous=db.execute("SELECT payload FROM stock_report_runs WHERE id<>%s AND payload::jsonb ? 'membership' ORDER BY day DESC LIMIT 1",(key,)).fetchone()
+                previous=db.execute("SELECT payload FROM stock_report_runs WHERE id<>%s AND payload::jsonb ? 'membership' AND NOT (payload::jsonb ? 'report_group') ORDER BY day DESC LIMIT 1",(key,)).fetchone()
             run['membership']=membership(json.loads(previous[0]).get('membership') if previous else None)
             save(store,key,owner,run)
         if state not in ('ready','dry-run'):

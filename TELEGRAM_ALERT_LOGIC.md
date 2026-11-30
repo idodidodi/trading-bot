@@ -1,5 +1,45 @@
 # Telegram alert logic — canonical reference
 
+## Custom Stocks periodic reports — local addition, reviewed 2026-11-30
+
+Not deployed. Requires `stock_reports.enabled=true` and the new
+`stock_reports.custom_stocks=true` flag in the existing managed configuration.
+The flag defaults to false; activation preserves all other configuration keys.
+`custom-report-stocks.txt` contains 180 unique US stock symbols merged from the two
+user-supplied files, retaining only Ticker, Company_Name and Subsector. Forex,
+crypto, indices, commodities and four overseas listings were removed per user
+instructions. List deduplication does not modify signal/delivery deduplication.
+Blank source metadata is shown as Unavailable; missing candles are coverage issues.
+A read-only Alpaca active-equity lookup on 2026-11-30 matched 179 symbols; PSTG was
+absent. PSTG is retained exactly as supplied, without substitution. This lookup
+does not establish candle availability or sufficient history for all timeframes.
+
+`custom_stock_reports.jobs` reuses the existing schedule without changing it:
+- Daily RSI and standard Pin Bars: 20 minutes after each US trading-session close.
+- Weekly/monthly RSI: Sunday 08:00 / first calendar day 08:00 Asia/Jerusalem, using
+  the preceding completed week/month.
+- Weekly/monthly standard Pin Bars: two hours before the last trading-session close
+  of the week/month, with the existing frozen provisional snapshot and labeling.
+
+Only `rsi` and `pin-bars` are included. Both directions have separate matching PDFs;
+no-match and coverage PDFs remain explicit. RSI + PB and BB Pin Bars are excluded.
+Detector rules, history requirements, feed, cutoffs, retry/expiry semantics,
+Telegram routing and sound are unchanged. The existing Periodic Stocks Reports
+group receives these additional documents.
+
+New run IDs start `custom-stocks:` and filenames start `custom-stocks-`; titles say
+Custom Stocks and the metadata column says Subsector. A stock/candle may appear
+in both universes. Each run snapshots membership/revision and rules; retries reuse
+that snapshot and saved PDFs. Existing S&P IDs, stored PDFs, delivery records and
+memberships are not rewritten/replayed. The S&P membership fallback excludes
+custom snapshots so the added universe cannot replace the S&P constituents.
+Existing due jobs run first. No new scanner, live signal table, alert baseline,
+portfolio enrollment or order is created by this report group.
+
+Sources: `custom_stock_reports.membership/jobs/run_due`,
+`stock_reports.run_due/process/artifacts`, `stock_report_pdf.render`,
+`telegram_documents.deliver_document`, `test_custom_stock_reports.py`.
+
 Reviewed **2026-11-30** for local daily standard Pin Bars, preserved every-session RSI and dedicated periodic routing; **2026-11-23** for local stock-report schedules, daily RSI PDFs and market-cap metadata (not deployed); **2026-11-23** for additive NEAR routing (local, not deployed); **2026-11-22** for the prepared trend-only pin-bar correction; **2026-11-21** for the locally prepared NEAR 5m RSI14 override (not deployed); **2026-11-20** for regular/hidden RSI and the explicit NEAR-only Telegram subscription (source and rollout requirements reviewed); **2026-11-19** for Pin-Bar candle photos and caption controls; **2026-11-19** for staged Clerk identity handling (local only, not deployed); **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
 
 ## S&P 500 PDF reports — local update, daily Pin Bars not deployed (2026-11-30)

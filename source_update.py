@@ -22,7 +22,7 @@ REQUIRED = {'prepare', 'linux / linux', 'Workers Builds: family-trading-bot'}
 TERMINAL = {'complete_first', 'stopped_favorable', 'expired', 'reported_exited', 'superseded', 'demo_exit'}
 STATE_FILE = '.source-deployment.json'
 POLICY = 'source-update-policy.json'
-EXTRA_FILES = ('scanner.json', 'stock_universe.json', 'tradingview_template.pine',
+EXTRA_FILES = ('scanner.json', 'stock_universe.json', 'custom-report-stocks.txt', 'tradingview_template.pine',
                'requirements-runtime.txt', '.env.postgres.example', 'POSTGRES_MIGRATION.md', POLICY)
 
 

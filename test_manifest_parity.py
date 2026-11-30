@@ -17,7 +17,7 @@ class ManifestParityTests(unittest.TestCase):
             (root/'skills/rules.md').write_bytes('Rules: ±0.5%\r\n'.encode())
             (root/'scanner.py').write_bytes(b'print("scanner")\r\n')
             (root/'test_hidden.py').write_text('not runtime')
-            for name in ('scanner.json','stock_universe.json'):(root/name).write_text('{}')
+            for name in ('scanner.json','stock_universe.json','custom-report-stocks.txt'):(root/name).write_text('{}')
             for name in UI_FILES:
                 p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'asset\r\n')
             hashes=[]

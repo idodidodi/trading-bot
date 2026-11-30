@@ -21,7 +21,7 @@ def main():
         bundle=Path(sys._MEIPASS)
         for name in ('web','skills'):
             shutil.copytree(bundle/name,root/name,dirs_exist_ok=True)
-        for name in ('scanner.json','stock_universe.json','tradingview_template.pine','.env.example'):
+        for name in ('scanner.json','stock_universe.json','custom-report-stocks.txt','tradingview_template.pine','.env.example'):
             shutil.copy2(bundle/name,root/name)
         if not (root/'.env').exists():
             (root/'.env').write_text((root/'.env.example').read_text(encoding='utf-8').replace('DRY_RUN=false','DRY_RUN=true'),encoding='utf-8')
