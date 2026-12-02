@@ -31,6 +31,8 @@ def jobs(now):
     snapshot = membership()
     for name, job in schedules(now).items():
         strategies = [s for s in job['strategies'] if s in ('rsi', 'pin-bars')]
+        if name == 'monthly':
+            strategies.append('pin-bars')
         if strategies:
             yield 'custom-stocks:' + name, dict(job, strategies=strategies,
                 report_group=dict(id='custom-stocks', label='Custom Stocks'),

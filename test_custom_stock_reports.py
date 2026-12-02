@@ -38,7 +38,9 @@ class CustomUniverseTests(unittest.TestCase):
             now=ny(instant);old=reports.schedules(now)
             for key,job in custom.jobs(now):
                 original=old[key.removeprefix('custom-stocks:')]
-                self.assertEqual(job['strategies'],[s for s in original['strategies'] if s in ('rsi','pin-bars')])
+                expected=[s for s in original['strategies'] if s in ('rsi','pin-bars')]
+                if key == 'custom-stocks:monthly': expected.append('pin-bars')
+                self.assertEqual(job['strategies'],expected)
                 for field in ('scheduled_at','expires_at','frame','mode'):
                     self.assertEqual(job[field],original[field])
             self.assertEqual(reports.schedules(now),old)
@@ -89,7 +91,7 @@ class CustomPersistenceTests(PostgresTestCase):
         with self.store.connect() as db:
             before=db.execute('SELECT id,content,delivered FROM stock_report_documents ORDER BY id').fetchall()
         send=self.execute(True)
-        self.assertEqual(send.call_count,3)
+        self.assertEqual(send.call_count,6)
         self.assertTrue(all(c.args[1].startswith('custom-stocks:daily:') for c in send.call_args_list))
         with self.store.connect() as db:
             after=db.execute("SELECT id,content,delivered FROM stock_report_documents WHERE run_id NOT LIKE 'custom-stocks:%' ORDER BY id").fetchall()

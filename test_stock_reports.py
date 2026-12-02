@@ -122,7 +122,7 @@ class DurableReportTests(PostgresTestCase):
     def test_durable_documents_and_repeat_runs(self):
         fetch,send=self.process()
         self.assertEqual(fetch.call_count,2)
-        self.assertEqual(send.call_count,2) # coverage only: unavailable data must never mean no matches
+        self.assertEqual(send.call_count,4) # coverage only: unavailable data must never mean no matches
         fetch,send=self.process()
         self.assertFalse(fetch.called);self.assertFalse(send.called)
         status=reports.status(self.store)
@@ -133,12 +133,12 @@ class DurableReportTests(PostgresTestCase):
         _,send=self.process(dry=True)
         self.assertFalse(send.called)
         with self.store.connect() as db:
-            self.assertEqual(db.execute('SELECT count(*) FROM stock_report_documents').fetchone()[0],2)
+            self.assertEqual(db.execute('SELECT count(*) FROM stock_report_documents').fetchone()[0],4)
             self.assertEqual(db.execute("SELECT count(*) FROM stock_report_runs WHERE state='dry-run'").fetchone()[0],2)
             db.execute('UPDATE stock_report_runs SET next_attempt=0')
         fetch,send=self.process()
         self.assertFalse(fetch.called)
-        self.assertEqual(send.call_count,2)
+        self.assertEqual(send.call_count,4)
 
     def test_delivery_retry_keeps_artifacts_and_skips_successful_documents(self):
         self.process(send_error=RuntimeError('request failed'))
@@ -146,7 +146,27 @@ class DurableReportTests(PostgresTestCase):
             db.execute('UPDATE stock_report_runs SET next_attempt=0')
         fetch,send=self.process()
         self.assertFalse(fetch.called)
-        self.assertEqual(send.call_count,2)
+        self.assertEqual(send.call_count,4)
+
+    def test_txt_failure_retries_saved_txt_without_resending_pdf(self):
+        sent=[]
+        def deliver(*args):
+            sent.append(args[2])
+            if args[2].endswith('.txt'):
+                raise RuntimeError('temporary TXT failure')
+        self.process(send_error=deliver)
+        self.assertEqual([n.rsplit('.',1)[1] for n in sent],['pdf','txt','pdf','txt'])
+        with self.store.connect() as db:
+            saved=db.execute("SELECT id,content FROM stock_report_documents WHERE filename LIKE '%.txt' ORDER BY id").fetchall()
+            self.assertEqual(db.execute("SELECT count(*) FROM stock_report_documents WHERE delivered").fetchone()[0],2)
+            db.execute('UPDATE stock_report_runs SET next_attempt=0')
+        with patch('stock_report_watchlist.exchange_symbols') as lookup:
+            fetch,send=self.process()
+        self.assertFalse(fetch.called);self.assertFalse(lookup.called)
+        self.assertEqual(len(send.call_args_list),2)
+        self.assertTrue(all(c.args[2].endswith('.txt') for c in send.call_args_list))
+        with self.store.connect() as db:
+            self.assertEqual(saved,db.execute("SELECT id,content FROM stock_report_documents WHERE filename LIKE '%.txt' ORDER BY id").fetchall())
 
     def test_lease_prevents_concurrent_claims_and_weekdays_never_send(self):
         run=fixture()
@@ -155,7 +175,7 @@ class DurableReportTests(PostgresTestCase):
                        ('weekly:2026-11-01',run['day'],'weekly',json.dumps(run)))
         fetch,send=self.process()
         self.assertEqual(fetch.call_count,1) # only monthly can claim
-        self.assertEqual(send.call_count,1)
+        self.assertEqual(send.call_count,2)
         with patch('telegram_documents.deliver_document') as send:
             reports.run_due(self.store,self.config,load_rules(),instant('2026-11-02T09:00:00'))
         self.assertFalse(send.called)
@@ -207,7 +227,7 @@ class DurableReportTests(PostgresTestCase):
         coverage=[dict(ticker='AAPL',strategy=s,reason='',candles=250) for s in reports.STRATEGIES]
         with patch('stock_reports.evaluate',return_value=(rows,coverage)):
             _,send=self.process()
-        self.assertEqual(send.call_count,8) # weekly/monthly RSI only; pin PDFs move to pre-close
+        self.assertEqual(send.call_count,16) # weekly/monthly RSI only; pin PDFs move to pre-close
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM stock_report_runs WHERE state='sent'").fetchone()[0],2)
             for table in ('signals','pin_bar_signals','bb_pin_bar_signals','rsi_pb_signals','notification_queue','scan_state','pin_bar_state','bb_pin_bar_state','rsi_pb_state'):

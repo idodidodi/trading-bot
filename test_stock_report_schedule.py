@@ -210,7 +210,7 @@ class PersistenceTests(PostgresTestCase):
             before=db.execute('SELECT id,content FROM stock_report_documents').fetchall()
         fetch,preclose,send=self.execute(ny('2026-11-23T18:00:00'))
         self.assertFalse(fetch.called);self.assertFalse(preclose.called)
-        self.assertEqual(send.call_count,1)
+        self.assertEqual(send.call_count,2)
         with self.store.connect() as db:
             self.assertEqual(db.execute('SELECT id,content FROM stock_report_documents').fetchall(),before)
             self.assertEqual(db.execute('SELECT count(*) FROM stock_report_runs').fetchone()[0],1)
@@ -218,10 +218,10 @@ class PersistenceTests(PostgresTestCase):
 
     def test_weekly_monthly_preclose_and_daily_are_distinct_runs(self):
         _,preclose,send=self.execute(ny('2026-10-30T14:00:00'))
-        self.assertEqual(preclose.call_count,2);self.assertEqual(send.call_count,2)
+        self.assertEqual(preclose.call_count,2);self.assertEqual(send.call_count,4)
         fetch,preclose,send=self.execute(ny('2026-10-30T16:20:00'))
         self.assertEqual(fetch.call_count,1);self.assertFalse(preclose.called)
-        self.assertEqual(send.call_count,1)
+        self.assertEqual(send.call_count,2)
         with self.store.connect() as db:
             payloads=[json.loads(r[0]) for r in db.execute('SELECT payload FROM stock_report_runs')]
         self.assertEqual(len(payloads),3)

@@ -1,6 +1,49 @@
 # Telegram alert logic — canonical reference
 
-## Custom list merge — reviewed 2026-12-02, local update awaiting publication
+## Periodic TXT companions and completed-month custom Pin Bars — reviewed 2026-12-02
+
+Local changes awaiting push/deployment approval. `stock_reports.artifacts` records
+exact distinct tickers shown in each PDF table. `stock_report_watchlist.attachments`
+adds a UTF-8 `.txt` with the identical basename immediately after every newly
+created periodic PDF: S&P 500 and Custom Stocks, all timeframes and strategies,
+bullish/bearish, coverage and no-match documents. Coverage TXT lists coverage
+symbols, not qualified signals. A no-match TXT contains only a newline and its
+caption explicitly identifies the empty list. No historical reports are replayed;
+already-persisted ready documents remain unchanged.
+
+TradingView imports use comma-separated exchange-prefixed symbols. The read-only
+Alpaca US-equity asset directory supplies exchange metadata (NASDAQ/NYSE, ARCA and
+AMEX mapped to TradingView AMEX, BATS); share classes use dots. Each run snapshots
+this metadata before persisting attachments. If lookup fails or an exchange is
+unsupported, retain that ticker without a prefix and explicitly warn in the TXT
+caption to verify unprefixed symbols before import; never silently omit a ticker
+or block the PDF because supplementary metadata is unavailable. This fallback is
+not a verified TradingView import. Reference:
+https://www.tradingview.com/support/solutions/43000487233-how-to-import-or-export-a-watchlist/
+
+`stock_reports.process` persists both files in `stock_report_documents`; filename
+ordering delivers PDF then matching TXT. Each uses its own existing durable
+Telegram delivery identity and the same destination, strategy routing and sound
+preferences. A failed TXT retries its saved bytes without resending the delivered
+PDF. `telegram_documents.send_document` uses text/plain for TXT and application/pdf
+for PDF. No signal detection, eligibility, signal deduplication or original report
+schedules change.
+
+`custom_stock_reports.jobs` additionally includes standard `pin-bars` in its
+completed-month custom job: the 1st calendar day at 08:00 Asia/Jerusalem, evaluating
+the previous completed month, both directions. Existing custom monthly pre-close
+Pin Bars remain separate and provisional. Original S&P monthly strategies remain
+unchanged. No one-off report is sent as part of verification.
+
+The 259-symbol list-only deployment is verified at source
+`4b39bf038bfb5e41ebfcc43bc7847e6982e7c2e9`, branch
+`codex/custom-list-2026-12-02`: Linux manifest scanner `c890842cb09f8db7`,
+one worker owner, both services active, report history and managed configuration
+unchanged. Linux/Windows standalone builds and smoke tests, desktop builds, and
+Cloudflare preview check passed; legacy executable publication remains disabled.
+A new scheduled delivery with the 259-symbol list has not yet been observed.
+
+## Custom list merge — reviewed 2026-12-02, production verified
 
 This list-only update supersedes the original 180-symbol membership below.
 Merge the user's 114 supplied tickers into the deployed 180-symbol list (34

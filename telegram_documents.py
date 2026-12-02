@@ -1,4 +1,4 @@
-"""Routed PDF attachment delivery using existing durable Telegram reservations."""
+"""Routed report attachment delivery using existing durable Telegram reservations."""
 import json
 import os
 import re
@@ -21,7 +21,8 @@ def send_document(token, chat, caption, filename, content, silent=False, source_
     for name,value in {'chat_id':chat,'caption':caption,'disable_notification':str(silent).lower()}.items():
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     # Filenames are generated internally, never interpolated from provider data.
-    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{filename}"\r\nContent-Type: application/pdf\r\n\r\n'.encode()+content+b'\r\n')
+    mime = 'text/plain; charset=utf-8' if filename.endswith('.txt') else 'application/pdf'
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'.encode()+content+b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
     request=urllib.request.Request(f'https://api.telegram.org/bot{token}/sendDocument',data=b''.join(parts),
                                    headers={'Content-Type':'multipart/form-data; boundary='+boundary})

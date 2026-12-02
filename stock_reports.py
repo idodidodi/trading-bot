@@ -181,12 +181,12 @@ def artifacts(run):
             if rows:
                 docs.append(dict(filename=f'{prefix}-{strategy}-{direction}.pdf',strategy=strategy,
                                  caption=f'{label} {run["frame"]} | {LABELS[strategy]} | {direction}'+qualifier,
-                                 content=render(run,strategy,direction,rows)))
+                                 content=render(run,strategy,direction,rows),tickers=sorted({r["ticker"] for r in rows})))
             elif any(c['strategy']==strategy and not c.get('reason') for c in run['coverage']):
                 empty.append((strategy,direction))
     if empty:
         docs.append(dict(filename=f'{prefix}-no-matches.pdf',strategy=None,caption=f'{label} {run["frame"]} | No matches in evaluated stocks'+qualifier,
-                         content=render(run,empty=empty)))
+                         content=render(run,empty=empty),tickers=[]))
     issues=[i for i in run['coverage'] if i.get('reason')]
     # Short histories above minimum remain valid but disclose their limited warm-up.
     issues += [i | dict(reason=f'Limited history: {i["candles"]} of 250 recommended candles')
@@ -196,7 +196,7 @@ def artifacts(run):
             issues.append(dict(ticker=ticker,reason='Company name or sector metadata unavailable'))
     if issues:
         docs.append(dict(filename=f'{prefix}-coverage.pdf',strategy=None,caption=f'{label} {run["frame"]} | Coverage notes'+qualifier,
-                         content=render(run,issues=issues)))
+                         content=render(run,issues=issues),tickers=sorted({i["ticker"] for i in issues})))
     return docs
 
 
@@ -299,7 +299,12 @@ def process(store, frame, rules, now, stop, *, job=None):
             if 'market_caps' not in run:
                 run['market_caps']=market_caps({row['ticker'] for row in run['rows']})
                 save(store,key,owner,run)
+            from stock_report_watchlist import attachments, exchange_symbols
             docs=artifacts(run)
+            if 'tradingview_symbols' not in run:
+                run['tradingview_symbols']=exchange_symbols({t for doc in docs for t in doc['tickers']})
+                save(store,key,owner,run)
+            docs=attachments(docs,run['tradingview_symbols'])
             with store.connect() as db:
                 # Fence artifact creation with the same run ownership as checkpoints.
                 if not db.execute('SELECT id FROM stock_report_runs WHERE id=%s AND owner=%s FOR UPDATE',(key,owner)).fetchone():
