@@ -1,5 +1,6 @@
 Ticker,Company_Name,Subsector
 AAPL,Apple Inc.,Hardware & Consumer Electronics
+ACHR,Archer Aviation Inc.,
 ACLS,Axcelis Technologies Inc.,Semiconductor Equipment
 ACN,Accenture plc,IT Services & Consulting
 ADBE,Adobe Inc.,Enterprise Software
@@ -9,40 +10,62 @@ AGYS,Agilysys Inc.,Enterprise Software
 AKAM,Akamai Technologies Inc.,Cloud & Security
 ALAB,Astera Labs Inc.,Semiconductors
 ALGM,Allegro MicroSystems Inc.,Semiconductors
+ALK,"Alaska Air Group, Inc.",
 ALRM,Alarm.com Holdings Inc.,Cloud & Security
 AMAT,Applied Materials Inc.,Semiconductor Equipment
 AMBA,Ambarella Inc.,Semiconductors
 AMD,Advanced Micro Devices Inc.,Semiconductors
 AMKR,Amkor Technology Inc.,Semiconductor Equipment
 ANET,Arista Networks Inc.,Networking & Communications
+ANT,"Anthropic, PBC Class A Common Stock",
 APH,Amphenol Corp.,Electronic Components
 APP,AppLovin Corp.,Software & AdTech
+ARKK,ARK Innovation ETF,
+ARM,Arm Holdings plc American Depositary Shares,
 ARW,Arrow Electronics Inc.,IT Distribution
+ASML,ASML Holding N.V. New York Registry Shares,
+ASPI,ASP Isotopes Inc. Common Stock,
+ASPN,"Aspen Aerogels, Inc.",
+ASTS,"AST SpaceMobile, Inc. Class A Common Stock",
 ATEN,A10 Networks Inc.,Networking & Security
+AUR,"Aurora Innovation, Inc. Class A Common Stock",
 AVGO,Broadcom Inc.,Semiconductors; Semiconductors & Networking
+AVPT,"AvePoint, Inc. Class A Common Stock",
 AVT,Avnet Inc.,IT Distribution
 BAH,Booz Allen Hamilton Holding Corp.,IT Services & Defense
 BB,BlackBerry Ltd.,Cybersecurity & IoT
 BILL,BILL Holdings Inc.,Enterprise Software
+BITX,2x Bitcoin ETF,
+BLK,"Blackrock, Inc.",
 BMI,Badger Meter Inc.,Electronic Instruments
+BMNR,"BitMine Immersion Technologies, Inc.",
 BOX,Box Inc.,Cloud Software
 BSY,Bentley Systems Inc.,Enterprise Software
 CALX,Calix Inc.,Networking & Communications
 CCC,CCC Intelligent Solutions,Enterprise Software
+CCI,Crown Castle Inc.,
 CDNS,Cadence Design Systems Inc.,Enterprise Software
 CDW,CDW Corp.,IT Distribution
+CEG,Constellation Energy Corporation Common Stock,
 CGNX,Cognex Corp.,Hardware & Instruments
 CHKP,Check Point Software Technologies,Cybersecurity
+CIBR,First Trust Exchange-Traded Fund II First Trust NASDAQ Cybersecurity ETF,
 CIEN,Ciena Corp.,Networking & Communications
+CIGL,Concorde International Group Ltd Class A Ordinary Shares,
 CLSK,CleanSpark Inc.,Cloud & Digital Infrastructure
+CMC,Commercial Metals Company,
 COHR,Coherent Corp.,Optical & Semiconductors
+CRCL,"Circle Internet Group, Inc.",
 CRDO,Credo Technology Group Holding Ltd.,Semiconductors
 CRM,Salesforce Inc.,Enterprise Software
+CRML,Critical Metals Corp. Ordinary Shares,
 CRUS,Cirrus Logic Inc.,Semiconductors
 CRWD,CrowdStrike Holdings Inc.,Cybersecurity
+CRWV,"CoreWeave, Inc. Class A Common Stock",
 CSCO,Cisco Systems Inc.,Networking & Communications; Networking & Security
 CTSH,Cognizant Technology Solutions Corp.,IT Services & Consulting
 CVLT,Commvault Systems Inc.,Cybersecurity & Data
+DAL,"Delta Air Lines, Inc.",
 DASH,DoorDash Inc.,Consumer Tech & Platforms
 DDOG,Datadog Inc.,Enterprise Software
 DELL,Dell Technologies Inc.,Hardware & Storage
@@ -55,28 +78,40 @@ EPAM,EPAM Systems Inc.,IT Services & Consulting
 EROC,,
 ESTC,Elastic NV,Cloud & Data Software
 EXTR,Extreme Networks Inc.,Networking & Communications
+FCX,Freeport-McMoran Inc.,
 FFIV,F5 Inc.,Networking & Security
 FICO,Fair Isaac Corp.,Enterprise Software
+FIGR,"Figure Technology Solutions, Inc. Class A Common Stock",
 FLEX,Flex Ltd.,Electronic Manufacturing
 FROG,JFrog Ltd.,Enterprise Software
+FRSH,Freshworks Inc. Class A Common Stock,
 FSLR,First Solar Inc.,Semiconductors & Solar
 FSLY,Fastly Inc.,Cloud & Edge Security
 FTNT,Fortinet Inc.,Cybersecurity
 GD,General Dynamics Corp.,Defense & Aerospace
 GDDY,GoDaddy Inc.,Internet Infrastructure
+GEHC,GE HealthCare Technologies Inc. Common Stock,
 GEN,Gen Digital Inc.,Cybersecurity
+GLD,"SPDR Gold Trust, SPDR Gold Shares",
 GLW,Corning Inc.,Electronic Components
+GLXY,Galaxy Digital Inc. Class A Common Stock,
 GOOG,Alphabet Inc. (Class C),Interactive Media & Platforms
 GOOGL,Alphabet Inc. (Class A),Interactive Media & Platforms
 GTLB,GitLab Inc.,Enterprise Software
 GWRE,Guidewire Software Inc.,Enterprise Software
+HD,"Home Depot, Inc.",
+HIMS,"Hims & Hers Health, Inc.",
 HOOD,,
 HPE,Hewlett Packard Enterprise Co.,Hardware & Storage
 HPQ,HP Inc.,Hardware & Storage
 HUBS,HubSpot Inc.,Enterprise Software
+IAUM,iShares Gold Trust Micro,
+IBIT,iShares Bitcoin Trust ETF Shares,
+IBKR,"Interactive Brokers Group, Inc. Class A Common Stock",
 IBM,International Business Machines Corp.,IT Services & Cloud
 ICHR,Ichor Holdings Ltd.,Semiconductor Equipment
 IDCC,InterDigital Inc.,Networking & Licensing
+IEO,iShares U.S. Oil & Gas Exploration & Production ETF,
 INFY,Infosys Ltd.,IT Services & Consulting
 INTC,Intel Corp.,Semiconductors
 INTU,Intuit Inc.,Enterprise Software
@@ -85,89 +120,132 @@ IOT,Samsara Inc.,Cloud & IoT Software
 IT,Gartner Inc.,IT Research & Advisory
 ITRI,Itron Inc.,Hardware & Instruments
 JBL,Jabil Inc.,Electronic Manufacturing
+JOBY,"Joby Aviation, Inc.",
 KEYS,Keysight Technologies Inc.,Electronic Instruments
 KLAC,KLA Corp.,Semiconductor Equipment
 KLIC,Kulicke & Soffa Industries,Semiconductor Equipment
+KTOS,"Kratos Defense & Security Solutions, Inc. Common Stock",
+LAC,Lithium Americas Corp.,
+LAES,SEALSQ Corp Ordinary Shares,
 LDOS,Leidos Holdings Inc.,IT Services & Defense
 LFUS,Littelfuse Inc.,Electronic Components
+LFWD,Lifeward Ltd. Ordinary Shares,
 LITE,Lumentum Holdings Inc.,Optical & Networking
+LMND,"Lemonade, Inc.",
 LRCX,Lam Research Corp.,Semiconductor Equipment
 LSCC,Lattice Semiconductor Corp.,Semiconductors
+LULU,lululemon athletica inc. Common Stock,
+LWLG,"Lightwave Logic, Inc. Common Stock",
 MANH,Manhattan Associates Inc.,Enterprise Software
 MCHP,Microchip Technology Inc.,Semiconductors
+MCK,McKesson Corporation,
 MDB,MongoDB Inc.,Cloud & Data Software
 META,Meta Platforms Inc.,Interactive Media & Platforms
 MIR,Mirion Technologies Inc.,Electronic Instruments
 MITK,Mitek Systems Inc.,Cybersecurity
 MKSI,MKS Instruments Inc.,Semiconductor Equipment
+MNDY,monday.com Ltd. Ordinary Shares,
 MPWR,Monolithic Power Systems Inc.,Semiconductors
 MRVL,Marvell Technology Inc.,Semiconductors
 MSFT,Microsoft Corp.,Enterprise Software
 MSI,Motorola Solutions Inc.,Networking & Communications
+MSM,"MSC Industrial Direct Co., Inc. Class A",
 MSTR,Strategy Inc.,Enterprise Software
+MSTZ,T-Rex 2X Inverse MSTR Daily Target ETF,
 MTSI,MACOM Technology Solutions,Semiconductors
 MU,Micron Technology Inc.,Semiconductors
+MYO,Myomo Inc.,
+NASA,Tema Space Innovators ETF,
+NBIS,Nebius Group N.V. Class A Ordinary Shares,
+NDAQ,"Nasdaq, Inc. Common Stock",
 NET,Cloudflare Inc.,Cybersecurity & Cloud
+NFLX,"Netflix, Inc. Common Stock",
 NOC,Northrop Grumman Corp.,Defense & Aerospace
 NOW,ServiceNow Inc.,Enterprise Software
 NSIT,Insight Enterprises Inc.,IT Distribution
+NSLR,Neostellar Capital Corp. Common Stock,
 NTAP,NetApp Inc.,Hardware & Storage
 NTNX,Nutanix Inc.,Cloud & Data Software
 NTSK,Netskope Inc.,Cybersecurity
 NVDA,NVIDIA Corp.,Semiconductors
+NVO,Novo-Nordisk A/S,
 NXPI,NXP Semiconductors NV,Semiconductors
+OKLO,Oklo Inc.,
 OKTA,Okta Inc.,Cybersecurity
 ON,ON Semiconductor Corp.,Semiconductors
+OPAD,Offerpad Solutions Inc. Class A Common Stock,
 ORCL,Oracle Corp.,Enterprise Software
+OSCR,"Oscar Health, Inc.",
 OSPN,OneSpan Inc.,Cybersecurity
 OTEX,Open Text Corp.,Enterprise Software
+P,"Everpure, Inc.",Hardware & Storage
 PANW,Palo Alto Networks Inc.,Cybersecurity
 PATH,UiPath Inc.,Enterprise Software
 PCOR,Procore Technologies Inc.,Enterprise Software
 PLTR,Palantir Technologies Inc.,Enterprise Software
+PLUG,"Plug Power, Inc. Common Stock",
 PLXS,Plexus Corp.,Electronic Manufacturing
-PSTG,Pure Storage / Everpure Inc.,Hardware & Storage
 PTC,PTC Inc.,Enterprise Software
 QCOM,Qualcomm Inc.,Semiconductors
 QLYS,Qualys Inc.,Cybersecurity
+QQQ,"Invesco QQQ Trust, Series 1",
+QSI,Quantum-Si Incorporated Class A Common Stock,
 RAL,Ralliant Corp.,Electronic Instruments
 RBRK,Rubrik Inc.,Cybersecurity & Data
+RDW,Redwire Corporation,
 RDWR,Radware Ltd.,Cybersecurity
 RGTI,Rigetti Computing Inc.,Quantum Computing
 RIOT,Riot Platforms Inc.,Cloud & Digital Infrastructure
+RKLB,Rocket Lab Corporation Common Stock,
 RMBS,Rambus Inc.,Semiconductors
 RNG,RingCentral Inc.,Cloud Software
 ROP,Roper Technologies Inc.,Enterprise Software
 RPD,Rapid7 Inc.,Cybersecurity
+RXST,"RxSight, Inc. Common Stock",
 S,SentinelOne Inc.,Cybersecurity
 SAIC,Science Applications International,IT Services & Defense
 SAIL,SailPoint Inc.,Cybersecurity
 SANM,Sanmina Corp.,Electronic Manufacturing
 SITM,SiTime Corp.,Semiconductors
 SLAB,Silicon Laboratories Inc.,Semiconductors
+SLI,Standard Lithium Ltd.,
 SMCI,Super Micro Computer Inc.,Hardware & Storage
+SMR,NuScale Power Corporation,
 SMTC,Semtech Corp.,Semiconductors
 SNDK,Sandisk Corp.,Hardware & Storage
 SNOW,Snowflake Inc.,Cloud & Data Software
 SNPS,Synopsys Inc.,Enterprise Software
 SNX,TD Synnex Corp.,IT Distribution
+SOFI,"SoFi Technologies, Inc. Common Stock",
+SPCX,Space Exploration Technologies Corp. Class A Common Stock,
+SPY,State Street SPDR S&P 500 ETF Trust,
 SSNC,SS&C Technologies Holdings Inc.,Enterprise Software
 STX,Seagate Technology Holdings plc,Hardware & Storage
 SWKS,Skyworks Solutions Inc.,Semiconductors
+SYM,Symbotic Inc. Class A Common Stock,
+TARA,"Protara Therapeutics, Inc. Common Stock",
 TDY,Teledyne Technologies Inc.,Electronic Instruments
 TEAM,Atlassian Corp.,Enterprise Software
 TEL,TE Connectivity plc,Electronic Components
+TEM,"Tempus AI, Inc. Class A Common Stock",
 TENB,Tenable Holdings Inc.,Cybersecurity
 TER,Teradyne Inc.,Semiconductor Equipment
 TEVA,,
+TMDX,"TransMedics Group, Inc. Common Stock",
+TMQ,Trilogy Metals Inc,
 TRMB,Trimble Inc.,Hardware & Instruments
 TSEM,,
 TSLA,,
+TTD,"The Trade Desk, Inc. Class A Common Stock",
 TTMI,TTM Technologies Inc.,Electronic Manufacturing
 TWLO,Twilio Inc.,Cloud Software
 TXN,Texas Instruments Inc.,Semiconductors
 TYL,Tyler Technologies Inc.,Enterprise Software
 U,Unity Software Inc.,Enterprise Software
+UAMY,United States Antimony Corporation,
+UNH,UNITEDHEALTH GROUP INCORPORATED (Delaware),
+UPST,"Upstart Holdings, Inc. Common stock",
+VEON,VEON Ltd. ADS,
 VIAV,Viavi Solutions Inc.,Networking & Instruments
 VRNS,Varonis Systems Inc.,Cybersecurity
 VRSN,VeriSign Inc.,Internet Infrastructure
@@ -175,6 +253,7 @@ VSAT,Viasat Inc.,Networking & Communications
 WDAY,Workday Inc.,Enterprise Software
 WDC,Western Digital Corp.,Hardware & Storage
 WGS,,
+WST,"West Pharmaceutical Services, Inc.",
 ZBRA,Zebra Technologies Corp.,Hardware & Instruments
 ZETA,Zeta Global Holdings Corp.,Enterprise Software
 ZM,Zoom Communications Inc.,Cloud Software

@@ -1,5 +1,35 @@
 # Telegram alert logic — canonical reference
 
+## Custom list merge — reviewed 2026-12-02, local update awaiting publication
+
+This list-only update supersedes the original 180-symbol membership below.
+Merge the user's 114 supplied tickers into the deployed 180-symbol list (34
+overlaps, 260 distinct supplied symbols); do not replace the existing list.
+The resulting list contains 259 unique US-listed equities/ETFs. Explicitly supplied
+ETFs are retained. Existing company/subsector metadata is preserved; new company
+names come from the provider, while unspecified subsectors remain blank.
+
+Ordinary pre-market/after-hours eligibility is checked against the configured
+Alpaca asset directory: active US equities with `tradable=true`. Alpaca documents
+that all symbols supported during regular hours are supported in extended hours:
+https://docs.alpaca.markets/us/docs/orders-at-alpaca (reviewed 2026-12-02).
+This is an eligibility check, not a requirement for a trade every extended-hours
+session. Do not filter on fractional eligibility, overnight flags, or recent volume.
+`OST` is active but currently `tradable=false` and is excluded. This is a provider
+restriction, not a claim that every venue has identical eligibility.
+
+Two obsolete symbols retain the same issuer under verified current tickers:
+`PSTG` becomes `P` (Everpure), and `SSSS` becomes `NSLR` (Neostellar Capital).
+Both replacements are active/tradable in the provider lookup on 2026-12-02.
+Sources: https://www.everpuredata.com/company/newsroom/press-releases/everpure-to-change-ticker-symbol.html
+and https://www.sec.gov/Archives/edgar/data/1509470/000149315226054220/form424b2.htm.
+
+This changes only `custom-report-stocks.txt` membership. It does not switch report
+candles to extended-hours prices, alter the RSI/Pin Bars rules, change schedules,
+change destinations or sound, or modify signal/delivery deduplication. Future custom
+runs snapshot the new membership; already-created runs keep their saved membership
+and PDFs. Existing S&P reports are unchanged. No replay is requested.
+
 ## Custom Stocks periodic reports — local addition, reviewed 2026-11-30
 
 Not deployed. Requires `stock_reports.enabled=true` and the new

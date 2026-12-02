@@ -16,10 +16,12 @@ from test_postgres_support import PostgresTestCase, TestStore
 class CustomUniverseTests(unittest.TestCase):
     def test_merged_list_is_unique_and_contains_only_selected_us_stocks(self):
         members=custom.membership()['members']
-        self.assertEqual(len(members),180)
-        for ticker in ('TSEM','TEVA','TSLA','HOOD','WGS','EROC','AAPL'):
+        self.assertEqual(len(members),259)
+        for ticker in ('TSEM','TEVA','TSLA','HOOD','WGS','EROC','AAPL',
+                       'ACHR','ANT','ARKK','BITX','P','NSLR','SPY','NASA'):
             self.assertIn(ticker,members)
-        for ticker in ('4704.T','053800.KQ','HO.PA','TASE:TSEM','EURUSD','BTCUSD','TA35'):
+        for ticker in ('4704.T','053800.KQ','HO.PA','TASE:TSEM','EURUSD','BTCUSD','TA35',
+                       'OST','PSTG','SSSS'):
             self.assertNotIn(ticker,members)
 
     def test_invalid_or_duplicate_list_fails_closed(self):
