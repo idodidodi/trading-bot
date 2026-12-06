@@ -3,7 +3,9 @@ from datetime import datetime, time, timedelta
 import hashlib
 from market_calendar import NY, stock_close, stock_trading_day, previous_session
 
-FRAMES = ('15m', '30m', '1h', '4h')
+READY_FRAMES = ('15m', '30m', '1h')
+VALIDATION_FRAME = '4h'
+FRAMES = (*READY_FRAMES, VALIDATION_FRAME)
 MINUTES = dict(zip(FRAMES, (15, 30, 60, 240)))
 DIRECTIONS = ('bullish', 'bearish')
 # Historical SIP permits queries older than 15 minutes. Use a full extra
@@ -66,6 +68,8 @@ def parent_status(cycle, now):
 
 
 def emit(cycle, setup, kind, now, *, match=None, reason=None):
+    if kind == 'ready' and (not match or match['frame'] not in READY_FRAMES):
+        return
     identity = key(cycle['id'], setup['id'], kind, match['id'] if match else '')
     if any(e['id'] == identity for e in cycle['events']):
         return
@@ -78,7 +82,25 @@ def emit(cycle, setup, kind, now, *, match=None, reason=None):
         lower=match['frame'] if match else None, reason=reason,
         match_id=match['id'] if match else None, lower_end=match['end'] if match else None,
         lower_status=('CLOSED' if now >= match['end'] else 'PROVISIONAL') if match else None,
-        market_cap=setup.get('market_cap'), delivered=False))
+        market_cap=setup.get('market_cap'), delivered=False,
+        validation_4h=any(m['frame'] == VALIDATION_FRAME and m['state'] == 'validated'
+                          for m in setup['matches'].values())))
+
+
+def normalize_ready_roles(cycle):
+    """Upgrade persisted watches without replaying or rewriting historical events."""
+    if cycle.get('ready_roles_version') == 1:
+        return
+    for setup in cycle['setups'].values():
+        for match in setup['matches'].values():
+            if match['frame'] == VALIDATION_FRAME and match['state'] == 'ready':
+                match['state'] = 'validated'
+        setup['counted'] = any(m['frame'] in READY_FRAMES and m['state'] == 'ready'
+                               for m in setup['matches'].values())
+    cycle['counts'] = {direction: sum(s['counted'] for s in cycle['setups'].values()
+                                     if s['direction'] == direction)
+                       for direction in DIRECTIONS}
+    cycle['ready_roles_version'] = 1
 
 
 def admit(cycle, symbol, signal, now, market_cap=None):
@@ -117,7 +139,7 @@ def recheck_parent(cycle, setup, signals, now, reason=None):
 
 def lower_observation(cycle, setup, frame, candle, signals, now, reason=None):
     """A match is a distinct lower candle, independent of how many P1 pairs qualify."""
-    if not setup['valid'] or now >= cycle['expires']:
+    if frame not in FRAMES or not setup['valid'] or now >= cycle['expires']:
         return
     identity = key(setup['id'], frame, candle.start)
     match = setup['matches'].get(identity)
@@ -128,9 +150,13 @@ def lower_observation(cycle, setup, frame, candle, signals, now, reason=None):
         exact = next((s for s in candidates if same_pair(s, match['signal'])), None)
         if exact is None:
             match['state'] = 'invalid'
-            emit(cycle, setup, 'invalid', now, match=match,
-                 reason=reason or 'Previously reported lower-timeframe pivot pair no longer satisfies the divergence rules.')
+            if frame in READY_FRAMES:
+                emit(cycle, setup, 'invalid', now, match=match,
+                     reason=reason or 'Previously reported lower-timeframe pivot pair no longer satisfies the divergence rules.')
         elif now >= candle.end:
+            if frame == VALIDATION_FRAME:
+                match.update(state='validated', signal=exact)
+                return
             match.update(state='ready', signal=exact)
             emit(cycle, setup, 'ready', now, match=match)
             if not setup['counted']:
@@ -139,7 +165,7 @@ def lower_observation(cycle, setup, frame, candle, signals, now, reason=None):
         return
     if not candidates or not candle.start <= now < candle.end or candle.end <= setup['admitted']:
         return
-    if cycle['frame'] == 'daily' and all(v >= 5 for v in cycle['counts'].values()):
+    if frame in READY_FRAMES and cycle['frame'] == 'daily' and all(v >= 5 for v in cycle['counts'].values()):
         return
     if cycle['frame'] == 'weekly' and sum(m['frame'] == frame for m in setup['matches'].values()) >= 4:
         return
@@ -148,7 +174,8 @@ def lower_observation(cycle, setup, frame, candle, signals, now, reason=None):
     match = dict(id=identity, frame=frame, start=candle.start, end=candle.end,
                  signal=signal, state='pending')
     setup['matches'][identity] = match
-    emit(cycle, setup, 'lower', now, match=match)
+    if frame in READY_FRAMES:
+        emit(cycle, setup, 'lower', now, match=match)
 
 
 def message(event, delivered_at=None):
@@ -181,4 +208,7 @@ def message(event, delivered_at=None):
               f"{'Evaluated at data time' if delayed else 'Observed'} {stamp(event['observed_at'])} | Setup {event['setup_id']}"]
     if event['kind'] == 'ready':
         lines.append('Lower candle closed with divergence intact; no right-hand pivot confirmation required.')
+        lines.append('4h higher-setup validation: ' +
+                     ('confirmed' if event.get('validation_4h') else 'not observed') +
+                     '. Supporting context only; 4h cannot trigger setup ready.')
     return '\n'.join(lines)

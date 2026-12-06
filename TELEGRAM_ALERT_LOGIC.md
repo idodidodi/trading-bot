@@ -1,4 +1,40 @@
 # Telegram alert logic — canonical reference
+<!-- BEGIN STOCK RSI 4H VALIDATION -->
+## Stock RSI watch: 4h validates the higher setup; entries use 15m/30m/1h
+
+Last reviewed **2026-12-06** against `stock_rsi_watch.py` (`READY_FRAMES`,
+`lower_observation`, `emit`, `normalize_ready_roles`) and `stock_rsi_runtime.py`
+(`update_tracking`, `tick`, `flush`). This rule supersedes earlier stock-watch
+text treating 4h as an entry-ready timeframe. It applies only to the dedicated
+stock RSI watch, not other stock/crypto RSI strategies or periodic reports.
+
+- Only **15m, 30m and 1h** produce lower-reached and setup-ready events. Each
+  retains the same-direction divergence, exact-pair close recheck and existing
+  data timing, delivery dependency and entry limits.
+- **4h is supporting validation of the existing daily/weekly parent**, not a
+  mandatory prerequisite for the three entry timeframes. Its forming match is
+  tracked silently; its exact pair must survive the completed 4h candle to enter
+  `validated` state. It emits neither lower-reached nor setup-ready alerts and
+  never consumes the five-ready-stock quota. An invalid 4h candidate cannot
+  validate or independently invalidate the higher parent. Parent invalidation
+  still cancels pending matches. Missing data never implies failed validation.
+- Validation stays attached to its parent and never becomes a new parent.
+  Process 4h context before entry timeframes at the same data cutoff. New ready
+  messages record whether a completed 4h validation was known when generated;
+  an earlier ready message is not retroactively upgraded or resent.
+- On loading each persisted cycle, the idempotent role upgrade converts legacy
+  4h `ready` matches to `validated` and rebuilds counts from 15m/30m/1h ready
+  matches, retaining valid entry counts even after later parent invalidation.
+  Existing sent events remain historical evidence. Pending legacy 4h lower/ready
+  events are marked `validation-only` without sending; unsupported ready frames
+  are also blocked. No history, delivery ledger or baseline is reset.
+- Existing watch sessions, delayed SIP feed, schedules, higher-parent rules,
+  destinations and ordinary scanners are unchanged. No schema migration is
+  required. Tests cover both directions, all entry frames, restart migration,
+  old outbox suppression, quotas and failed or invalidated validation. Production
+  verification is recorded separately in `STOCK_RSI_4H_VALIDATION_DEPLOYMENT.json`.
+<!-- END STOCK RSI 4H VALIDATION -->
+
 
 Last reviewed: 2026-11-28 (local stock intraday RTH correction; earlier sections retain their stated verification scope).
 
@@ -126,7 +162,7 @@ PDFs, report destination, portfolio routes and ordinary scanner alerts are uncha
   post-market trades do not extend it. New parents are not admitted once the delayed
   data cutoff reaches that close. This allows delivery of a pre-close observation
   during the first 16 minutes after the wall-clock close, explicitly marked delayed.
-- Lower timeframes are **15m, 30m, 1h, 4h**, independently, in the same direction.
+- Entry-ready timeframes are **15m, 30m, 1h**; **4h** is supporting higher-setup validation only, in the same direction.
   Use Alpaca SIP split-adjusted data, regular plus 04:00–20:00 New York extended
   sessions. Clock-aligned 4h buckets are 04–08, 08–12, 12–16 and 16–20; 1h/30m/15m
   align to local clock boundaries. No overnight/weekend prices are invented.
@@ -176,8 +212,8 @@ Dedicated destinations (exported positive IDs verified via read-only Telegram
 | Stage | Group | Bot API chat ID |
 | --- | --- | --- |
 | Forming higher divergence | RSI Higher TF Reached | `-5596046632` |
-| Forming same-direction lower divergence | RSI Lower TF Reached | `-5462582401` |
-| Exact lower pair valid at close | Stock RSI Setup Ready | `-5481883301` |
+| Forming same-direction 15m/30m/1h divergence | RSI Lower TF Reached | `-5462582401` |
+| Exact 15m/30m/1h pair valid at close | Stock RSI Setup Ready | `-5481883301` |
 | Higher or lower invalidation, with failed condition | RSI Stock Setup Invalidated | `-5517376122` |
 
 Every newly generated watch alert (higher, lower, ready and invalidation) has

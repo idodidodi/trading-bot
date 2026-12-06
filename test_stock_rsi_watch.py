@@ -106,8 +106,9 @@ class WatchTests(unittest.TestCase):
                 w.lower_observation(c,s,frame,bar,found,start)
                 w.lower_observation(c,s,frame,bar,found,bar.end)
         self.assertEqual(len(s['matches']),16)
-        self.assertEqual(sum(e['kind']=='lower' for e in c['events']),16)
-        self.assertEqual(sum(e['kind']=='ready' for e in c['events']),16)
+        self.assertEqual(sum(e['kind']=='lower' for e in c['events']),12)
+        self.assertEqual(sum(e['kind']=='ready' for e in c['events']),12)
+        self.assertEqual(sum(m['state']=='validated' for m in s['matches'].values()),4)
         self.assertEqual(c['counts']['bullish'],1)
 
     def test_weekly_tracking_continues_after_quota_daily_stops_new(self):

@@ -88,12 +88,11 @@ def update_tracking(cycle, now, cache):
     for setup in active:
         if not setup['valid'] or not (setup['closed_checked'] or setup['id'] in available):
             continue
-        if (cycle['frame'] == 'daily' and all(v >= 5 for v in cycle['counts'].values())
-                and not any(m['state'] == 'pending' for m in setup['matches'].values())):
-            continue
+        # Keep collecting 4h validation after the entry-ready quota is filled.
         try:
             histories, pieces, cutoff = lower_histories(setup['symbol'], now, cache)
-            for frame, bars in histories.items():
+            # Attach same-cutoff 4h context before creating entry-ready events.
+            for frame, bars in sorted(histories.items(), key=lambda item: item[0] != watch.VALIDATION_FRAME):
                 wanted = {m['start'] for m in setup['matches'].values()
                           if m['frame'] == frame and m['state'] == 'pending'}
                 if bars:
@@ -151,6 +150,11 @@ def flush(store, cycle, token, now):
     for event in cycle['events']:
         if event['delivered']:
             continue
+        # Old persisted 4h events must not leak to entry-alert destinations.
+        if (event['kind'] in ('lower', 'ready') and
+                event.get('lower') not in watch.READY_FRAMES):
+            event['delivered'] = 'validation-only' if event.get('lower') == '4h' else 'unsupported-ready-timeframe'
+            continue
         if now >= cycle['expires']:
             event['delivered'] = 'expired'
             continue
@@ -182,6 +186,7 @@ def tick(store, rules, token, now, cache, clock=None):
             db.require_table('stock_rsi_watches')
             row = db.execute('SELECT payload FROM stock_rsi_watches WHERE id=%s', (spec['id'],)).fetchone()
         cycle = json.loads(row[0]) if row else watch.new_cycle(spec, rules)
+        watch.normalize_ready_roles(cycle)
         if now >= cycle['next_scan']:
             update_tracking(cycle, now, cache)
             try:
