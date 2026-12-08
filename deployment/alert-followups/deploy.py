@@ -40,9 +40,12 @@ backup=root/'backups'/('alert-followups-'+str(int(time.time())))
 backup.mkdir(parents=True,mode=0o700)
 for name in files:
  if (root/name).exists():shutil.copy2(root/name,backup/name)
-# New tables only: save existing schema metadata before the additive migration.
+# New tables only: snapshot related existing schemas without requesting access
+# to unrelated, separately owned tables. Existing table definitions are untouched.
 with (backup/'schema-before.sql').open('wb') as output:
- subprocess.run(['pg_dump','--schema-only','--schema=bot_runtime','--dbname=trading_runtime'],stdout=output,check=True)
+ subprocess.run(['pg_dump','--schema-only','--table=bot_runtime.notification_queue',
+                 '--table=bot_runtime.telegram_event_routes','--table=bot_runtime.managed_config',
+                 '--dbname=trading_runtime'],stdout=output,check=True)
 subprocess.run(['systemctl','--user','stop','trading-bot-postgres.service'],check=True)
 try:
  # SQL provisions disabled routes. No existing alerts/settings are changed.
