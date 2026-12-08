@@ -1,0 +1,16 @@
+{
+  "status": "prepared-not-deployed",
+  "inputs": {
+    "scanner.py": "df1932816ded6be969f6e9e0dfc90336479d4752e4fc731df035c2f3b71848ac",
+    "telegram_routing.py": "d1b03d8b80e6b52647e68e66b0b62363e974ad740903a7e0bbc4a3ad583969ba",
+    "platform_app.py": "e1f1e9f85fdcc1bf652dd7809a12cb60a047a11c174f4d547bc12e72f2719e03"
+  },
+  "outputs": {
+    "scanner.py": "7ecd60ae60d0222735ae96c325f5e1623256a17294f7874f04c8a6881b3437d3",
+    "telegram_routing.py": "ba45de2b8283e2995915f26cc4a52ff584d8435c2249564e39c593ca84527ef4",
+    "platform_app.py": "39f2f24862671ad0481bd6b24c81faee3d00e787c4ed40c4e2cf25f77ad190fa",
+    "named_candles.py": "68d90d8ef82df7b90de9750fb8bad4ebf3b4aa0fb079e05ba73dfdd11d70c1da",
+    "named_candle_context.py": "2fcf2a109bdf64e2a9cd9ff91153a03d75c60f777f6fa12d5159735404fc0dd5",
+    "cloud/named-candles.sql": "e0d1a9a94e0c5a4cd85b1187c498f19267d540bfbd8f5be44eb77e726b9b3a09"
+  }
+}

@@ -342,7 +342,7 @@ def delivery_worker(store, token, chat_id, dry_run, stop):
             key,text,attempts=note
             try:
                 # Strategy alerts share RSI's sound policy, even overnight.
-                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:'))
+                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'named-candles:'))
                 outcome = 'dry-run' if current_dry_run else deliver_routed(store, token, chat_id, text, 'notification:' + key, send_telegram, silent=not is_signal and quiet_hours(), notification_key=key)
                 with store.connect() as db:db.execute('UPDATE notification_queue SET status=%s WHERE id=%s',(outcome,key))
                 store.log('Queued notification delivered',outcome)

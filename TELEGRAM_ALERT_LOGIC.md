@@ -1,3 +1,73 @@
+## Named Candles — Trend Only — local implementation, reviewed 2026-12-08
+
+Status: local source only; production activation and feed/settings verification are
+not claimed. Read-only inspection confirmed the Linux user scanner/API services
+are active. Production has newer feed/demand logic than this checkout;
+`scripts/prepare-named-candles-release.py` prepares an additive bundle against an
+exact production snapshot and records input/output hashes. Deploy only that
+reviewed delta after checking for source drift, never overwrite production with
+the local scanner wholesale. Sources: `named_candles.py` (`load_rules`, `shapes`, `detect`, `scan`,
+`duplicate`, `message`, `delivery_eligible`, `remember_route`, `deliver`),
+`named_candle_context.py` (`_features`, `_valid`, `_leg`), `scanner.scan_once`,
+`telegram_routing` and `platform_app.delivery_worker`; additive storage migration
+`cloud/named-candles.sql`. Existing strategy detectors, tables and selections are
+unchanged. This is distinct from the older `candle-patterns` lifecycle strategy.
+
+- Scope: enabled canonical NEARUSD/DOGEUSD (slash-form IDs also accepted), 1h and
+  4h only. These frames are independently scanned without enabling other strategies
+  on newly added frames. Daily candles supply context only unless existing strategies
+  already select them. `named_candles_enabled=false` on an asset opts it out.
+- Trend: confirmed two-left/two-right swing highs AND lows must both rise for bullish
+  or both fall for bearish. A breached protecting swing retires the trend until fresh
+  directional pivots form. Same-frame context precedes the entire pattern; higher
+  context uses only candles closed by the final pattern close. 1h requires agreeing
+  4h structure; 4h requires agreeing daily structure. Missing, mixed, stale or
+  different-source higher context fails closed. Source means exact provider,
+  exchange and instrument; no spot/perpetual or USD/USDT substitution.
+- Require a local opposing pullback (two directional close moves across three prior
+  closes), an intact protecting swing, and proximity within 0.5 prior ATR to EMA20
+  or a previously broken swing. For combinations the local leg precedes the rejecting
+  pin; for stars it precedes the whole three-candle pattern. At least 53 signal-frame
+  candles and 50 higher-frame candles are required; signal-frame gaps fail closed.
+- Hammer/Shooting Star: body >10% and <=35% of range, dominant wick >=60% of
+  range AND >=2x body, opposite wick <=10%, range >=0.5 prior ATR(14). Colour
+  does not set direction. Names require the opposing local leg.
+- Dragonfly/Gravestone Doji: body <=10%, dominant wick >=80%, opposite wick <=10%,
+  same minimum range/context rules. Ordinary and long-legged Doji produce no alert.
+- Inside Pin Bar: rejecting pin within the preceding mother range (at least one
+  edge strictly inside). Pin Bar + Inside Bar: the immediately next candle stays
+  within the pin range. Fakey with Pin Bar: mother, inside candle, then a pin that
+  pierces only the countertrend mother edge and closes back inside the mother.
+- Gapless Morning/Evening Star: first candle opposes the trend and body >=0.5 prior
+  ATR; middle body <=35% of the first body and lies beyond its closing edge;
+  third candle follows the trend and closes strictly past the first body midpoint.
+  No gap requirement; the gapless name is explicit. No additional confirmation.
+- Report at the final pattern candle close: single candles immediately, combos on
+  their second/third close. No breakout wait, pending candidates, expiry window or
+  later confirmation. `confirmed` is the internal terminal state meaning the whole
+  pattern has closed, not subsequent price confirmation. Provider publication and
+  normal scanner polling determine actual delivery latency.
+- Separate `named_candle_state`/`named_candle_signals` and `named-candles:` queue
+  keys. First scan and configuration revision changes establish a fresh baseline;
+  catch-up records findings without queueing historical alerts.
+- Same-close overlapping names are grouped only inside this strategy. Cross-strategy
+  duplicate checks read EMA pins, BB pins, RSI+PB, trend pins (if installed) and
+  confirmed older named-pattern findings. An exact source, asset ID, frame,
+  direction and final candle timestamp match suppresses ONLY the new alert; its
+  finding retains `suppressed_duplicate=true`. Old rows/queues are never changed.
+  Delivery retries recheck duplicates and current asset/source/revision eligibility.
+  A later old alert cannot recall a new message already delivered.
+- Route: existing shared crypto Pin-Bars group only, snapshotted when enqueueing.
+  Missing/changed destination suppresses delivery with no General fallback or
+  historical replay. Existing sound/delivery ledger applies; no personal or
+  subscription copies are introduced.
+- Every new message includes `Strategy: Named Candles — Trend Only`, pattern names,
+  direction, timeframe, exact source, both trends, Israel-time close and close price.
+  Temporary per-pattern behaviour/meaning text is enabled by default;
+  `named_candles_explanations=false` removes it from newly queued messages without
+  changing detection. Existing queued text is immutable. Meanings describe possible
+  continuation, not guaranteed outcomes. No automatic orders.
+
 # Telegram alert logic — canonical reference
 
 Reviewed **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.

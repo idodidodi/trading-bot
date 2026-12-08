@@ -264,6 +264,8 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
     import pin_bars
     import bb_pin_bars
     import ma_cross
+    import named_candles
+    named_rules = named_candles.load_rules()
     import rsi_pb
     pin_rules = pin_bars.load_rules()
     cross_rules = ma_cross.load_rules()
@@ -346,9 +348,14 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
         from rsi_context import target as context_target
         if context_target(configured_asset):
             scan_frames.sort(key=lambda frame: frame=='5m')
+        named_enabled = named_candles.enabled(configured_asset)
+        if named_enabled:
+            scan_frames = ['daily', '4h', '1h'] + [f for f in scan_frames if f not in ('daily', '4h', '1h')]
         for timeframe in scan_frames:
             asset = for_timeframe(configured_asset, timeframe)
-            strategies = list(selected_strategies) if timeframe in selected_frames else ['ma-cross']
+            strategies = list(selected_strategies) if timeframe in selected_frames else (['ma-cross'] if timeframe == 'daily' and 'ma-cross' in selected_strategies else [])
+            if named_enabled and timeframe in ('daily', '4h', '1h'):
+                strategies.append('named-context' if timeframe == 'daily' else 'named-candles')
             if timeframe != 'daily':
                 strategies = [s for s in strategies if s != 'ma-cross']
             if not strategies:
@@ -371,7 +378,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                 coverage.append(row|dict(status='weekday only',reason='Stock scans paused Saturday/Sunday',checked_at=now,next_close_at=next_scan(now)))
                 continue
             from scan_schedule import identity, saved, save, next_due, provider_lag
-            schedule_key=identity(asset,timeframe,rules | dict(skill_hash=rules['skill_hash'] + pin_rules['version'] + bb_rules['version'] + combined_rules['version'] + cross_rules['version']))
+            schedule_key=identity(asset,timeframe,rules | dict(skill_hash=rules['skill_hash'] + pin_rules['version'] + bb_rules['version'] + combined_rules['version'] + cross_rules['version'] + (named_rules['version'] + str(config_revision) if named_enabled else '')))
             previous=saved(store,schedule_key,now)
             if previous:
                 coverage.append(previous)
@@ -478,7 +485,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                                 publish(db,'rsi',finding | dict(market=asset.get('market','unknown')))
                             reconcile_provisional(db,source,timeframe,candles,rules)
                     # Top-level counts belong to RSI; Pin-Bars counts stay nested.
-                    primary = row['pin_bars'] if 'pin-bars' in strategies else row['bb_pin_bars'] if 'bb-pin-bars' in strategies else row['rsi_pb'] if 'rsi-pb' in strategies else row['ma_cross']
+                    primary = row['pin_bars'] if 'pin-bars' in strategies else row['bb_pin_bars'] if 'bb-pin-bars' in strategies else row['rsi_pb'] if 'rsi-pb' in strategies else row['ma_cross'] if 'ma-cross' in strategies else dict(status='context cached')
                     row.update({k: v for k, v in primary.items() if k not in ('new_signals', 'historical_matches')})
                     row.update(candles=len(candles), new_signals=0, historical_matches=0,
                                rsi_status='disabled')
@@ -524,6 +531,18 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                     row.update(status='scanned' if state else 'baseline set', candles=len(candles), last_closed_at=candles[-1].end,
                                new_signals=new, historical_matches=len(matches), limited_history=len(candles) < 250,
                                last_closed_age_seconds=age_seconds)
+                if 'named-candles' in strategies:
+                    # Existing engines finish first; new-engine failures cannot skip them.
+                    try:
+                        row['named_candles'] = named_candles.scan(store, asset | dict(_named_context_asset=configured_asset),
+                            timeframe, candles, named_rules, now, config_revision, catchup=bool(catchup))
+                    except (DatabaseError, *RETRYABLE):
+                        raise
+                    except Exception:
+                        row['named_candles'] = dict(status='unavailable', reason='Named candle evaluation failed')
+                    if strategies == ['named-candles']:
+                        row.update({k: v for k, v in row['named_candles'].items()
+                                    if k not in ('new_signals', 'historical_matches')})
             except MarketClosed as exc:
                 row.update(exc.row)
             except (ValueError, FileNotFoundError) as exc:
