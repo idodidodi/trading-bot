@@ -44,6 +44,9 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                 from signal_service import publish
                 publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
             if inserted and not catchup:
+                if engine.STRATEGY == 'pin-bars':
+                    from alert_followups import register
+                    register(db, 'pin-bars', signal, asset, 'notification:pin-bars:' + key)
                 from telegram_routing import remember
                 remember(db, 'notification:' + engine.STRATEGY + ':' + key, asset.get('market') or 'unknown', engine.STRATEGY)
                 db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING',

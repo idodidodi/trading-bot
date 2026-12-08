@@ -1,0 +1,44 @@
+{
+  "status": "Approved for push and Linux deployment; runtime verification pending",
+  "destination": "trading-linux:/home/ido/apps/trading-bot-postgres",
+  "service": "trading-bot-postgres.service",
+  "files": {
+    "platform_app.py": {
+      "before_sha256": "e1f1e9f85fdcc1bf652dd7809a12cb60a047a11c174f4d547bc12e72f2719e03",
+      "after_sha256": "1a31dd25eb5f5340564ae6f81b3821df794c0627625a24e2a2c45f947799efd1"
+    },
+    "scanner.py": {
+      "before_sha256": "df1932816ded6be969f6e9e0dfc90336479d4752e4fc731df035c2f3b71848ac",
+      "after_sha256": "918d670119caa4685780a65879e16333a6994f824a29d06b94a6abab67876bad"
+    },
+    "candle_strategy.py": {
+      "before_sha256": "672e7fe8229e2bab5cd01cccfb6a743c8177487db6dac10ac506c88e2a40c9c9",
+      "after_sha256": "68419141b7c514d65d178f4ff2d564c6e7f1030495facf5873d4a773cc4d653a"
+    },
+    "telegram_routing.py": {
+      "before_sha256": "d1b03d8b80e6b52647e68e66b0b62363e974ad740903a7e0bbc4a3ad583969ba",
+      "after_sha256": "3ea71fdff67c3a3ee8eb6ea97c91ac52d4085ca890e794e6b7b2bbd260723a3e"
+    },
+    "alert_followups.py": {
+      "after_sha256": "1c1946dbd9271d05d58e58fe5802455649b778d5bb9eadaf4bef382e760418ef"
+    },
+    "test_alert_followups.py": {
+      "after_sha256": "517fc1905c41cabbf18b8904855226d4444e82b2af1c628d35d6a9441a1275c9"
+    },
+    "cloud/alert-followups.sql": {
+      "after_sha256": "38a6da266b23dcbfc7e1bcca8c0c842634df0462ec4b419fac79756d21e4fbbb"
+    }
+  },
+  "verification": {
+    "followup_tests": 25,
+    "existing_regression_tests": 66,
+    "database": "disposable local trading_bot_test",
+    "telegram": "read-only identity and membership verified; no messages sent",
+    "production_overlay": "syntax checked against downloaded live source; not deployed",
+    "clean_release_suite": {
+      "tests": 669,
+      "skipped": 9,
+      "result": "passed"
+    }
+  }
+}

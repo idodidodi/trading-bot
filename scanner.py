@@ -515,7 +515,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                         refresh_context(store,asset,timeframe,candles,matches,rules,now)
                     context = ({'higher_timeframe_context':read_context(store,configured_asset,rules,now)}
                                if context_target(configured_asset) and timeframe=='5m' and not catchup else {})
-                    new = sum(store.insert(validate_signal(s, rules) | {'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None) for s in pending)
+                    new = sum(store.insert(validate_signal(s, rules) | {'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None, followup_asset=asset) for s in pending)
                     with store.connect() as db:
                         from signal_service import reconcile_provisional
                         reconcile_provisional(db,source_id,timeframe,candles,rules)
@@ -541,6 +541,8 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
             save(store,schedule_key,row['next_close_at'],row)
             coverage.append(row)
             store.log('Market check', json.dumps(row))
+    from alert_followups import run_due as run_followups
+    coverage.extend(run_followups(store, rules, now, stop))
     from version_info import local_versions
     from runtime_env import environment
     status = dict(scanned_at=now,coverage=coverage,versions=local_versions(),environment=environment())

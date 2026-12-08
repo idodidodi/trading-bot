@@ -108,6 +108,9 @@ def signal_timeframe(store, payload=None, notification_key=None):
 
 
 def deliver_routed(store, token, general, text, event, send, silent=False, payload=None, notification_key=None):
+    if (notification_key or '').startswith('alert-followup:') or event.startswith('notification:alert-followup:'):
+        from alert_followups import deliver
+        return deliver(store, token, text, event, send, silent=silent)
     # Scanning and subscriber publication remain independent of Telegram delivery.
     if signal_timeframe(store, payload, notification_key) == '5m':
         return 'suppressed'

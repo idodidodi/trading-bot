@@ -163,7 +163,7 @@ class Store:
             self.guard = WorkerGuard()
         return self.guard
 
-    def insert(self, payload, delivery_status='pending',catchup_id=None):
+    def insert(self, payload, delivery_status='pending',catchup_id=None, followup_asset=None):
         # Structural confirmations remain findings, without a second Telegram alert.
         if delivery_status == 'pending' and payload.get('signal_status') != 'provisional':
             delivery_status = 'cancelled'
@@ -186,6 +186,9 @@ class Store:
             if inserted:
                 from telegram_routing import remember
                 remember(db, signal_alert_event(payload), payload.get('market'), 'rsi')
+                if delivery_status == 'pending' and not catchup_id and followup_asset is not None:
+                    from alert_followups import register
+                    register(db, 'rsi', payload, followup_asset)
             return inserted
 
     def log(self, event, details):
@@ -342,7 +345,7 @@ def delivery_worker(store, token, chat_id, dry_run, stop):
             key,text,attempts=note
             try:
                 # Strategy alerts share RSI's sound policy, even overnight.
-                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:'))
+                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'alert-followup:'))
                 outcome = 'dry-run' if current_dry_run else deliver_routed(store, token, chat_id, text, 'notification:' + key, send_telegram, silent=not is_signal and quiet_hours(), notification_key=key)
                 with store.connect() as db:db.execute('UPDATE notification_queue SET status=%s WHERE id=%s',(outcome,key))
                 store.log('Queued notification delivered',outcome)

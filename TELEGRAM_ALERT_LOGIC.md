@@ -1,3 +1,69 @@
+## RSI and Pinbar Follow-ups — release implementation, reviewed 2026-12-08
+
+Status: tested against disposable PostgreSQL and approved for publication.
+Production activation is recorded in `ALERT_FOLLOWUPS_DEPLOYMENT.json` on the
+Linux host; this source document alone does not establish deployment status. Read-only Telegram `getChat` / `getChatMember` verified
+**Pinbar Follow-ups** (`-5446773708`) and **RSI Follow-ups** (`-5110493015`) as
+basic private groups, with the configured bot a member. These are not `-100`
+supergroup IDs. No test messages were sent; successful sending is not yet verified.
+
+- Parents: newly inserted, live plain regular RSI provisional pivot-close alerts and
+  standard EMA Pin Bars on **1h/4h** only. Baseline findings, catch-up summaries,
+  structural confirmations, RSI+PB, BB Pin Bars and other pinbar families do not
+  enroll. Enrollment starts at route activation, never by replaying stored alerts.
+- Freeze the parent's candle close as reference; save the exact source and resolved
+  asset configuration. Track immediately, including up to **+0.5%** in the desired
+  direction; an adverse move first is not required. There is no time expiry.
+- Both kinds cancel permanently on a favorable price excursion **strictly greater
+  than 0.5%**. Exactly +0.5% remains valid. RSI watches also cancel on an adverse
+  excursion **at least 1%**. Completed 5m highs/lows capture crossings even if price
+  returns; in-progress OHLC, when supplied by the provider, can also cancel these
+  percentage limits. Monitoring is scanner polling, not a tick stream.
+- Pinbar watches instead cancel when a completed 5m candle closes **strictly below
+  the original pinbar low** (bullish) or **strictly above its high** (bearish).
+  Touches and wick-only breaches do not cancel. Percentage favorable cancellation
+  still applies. Cancellation wins over a divergence on the same completed candle.
+- Follow-up: first same-direction, regular **5m Wilder RSI(3)** divergence with P2
+  closing after the parent. P1 may precede the parent. Reuse the main detector's
+  close pivots, Bollinger touch, 2–60 spacing, provisional P2 timing and inclusive
+  1-point RSI tolerance. Force RSI period 3 independently of ordinary asset-specific
+  profiles. No hidden divergences or NEAR-specific large-candle filter are added.
+- One follow-up per parent; matching 1h/4h parents share one destination message
+  for a given source, direction and 5m close. Messages list up to ten recent parents
+  with an overflow count; full references remain persisted. Parent/reference times, directional
+  movement, boundary and feed are shown; an original supergroup-message link is
+  included when available from the delivery ledger. Watches then become terminal.
+- PostgreSQL persists parents, cursors, status, reason, route snapshot and event ID.
+  Trigger state and notification insertion commit atomically. Existing delivery
+  leases/deduplication and indefinite retry policy apply. Ambiguous Telegram sends
+  remain at-least-once, not exactly-once.
+- Dedicated delivery bypasses General, portfolio and personal copies and the broad
+  ordinary 5m routing rules. Disabled/changed destinations suppress queued delivery;
+  they never fall back elsewhere. Follow-ups use the existing strategy-alert sound
+  policy and per-destination sound throttling.
+- Demand: only active sources fetch 5m data, sharing a fetch across parents. Preserve
+  the parent provider/instrument without fallback. Missing in-session candles pause
+  at the last verified cursor; missing indicator history prevents qualification.
+  Known US stock and forex session closures are allowed. Other session gaps fail
+  closed pending verified coverage. Coverage reasons appear in scanner status and
+  tracker rows. No second scanner or trading orders are introduced.
+- Verified limitation (local and live): `colmex_feed.validate_feed` supports only 1h/4h/daily;
+  its 5m follow-ups therefore remain visibly unavailable. No exporter changes or
+  substitute feed are included. Other providers still require actual accessible
+  5m history; tests do not establish live coverage for every asset.
+
+Provision `cloud/alert-followups.sql` on the existing Linux `trading_runtime`
+database after the worker-role schema. It installs disabled routes and grants the
+worker read-only route access plus tracker access. After publication approval,
+activate the verified destinations with a fresh `enrolled_at` timestamp. No
+Cloudflare/UI build is required by this backend-only change. Existing live scanner
+and API permissions must be preserved; production activation remains unverified.
+
+Sources: `alert_followups.py` (`register`, `evaluate`, `process`, `run_due`,
+`deliver`); `platform_app.Store.insert`; `candle_strategy.scan`; `scanner.scan_once`;
+`telegram_routing.deliver_routed`; `cloud/alert-followups.sql`;
+`test_alert_followups.py`.
+
 # Telegram alert logic — canonical reference
 
 Reviewed **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
