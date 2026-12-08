@@ -1,3 +1,23 @@
+--- a/scanner.py
++++ b/scanner.py
+@@ -409,7 +409,7 @@
+                     from near_alerts import annotation
+                     from near_rsi_atr import annotation as atr_annotation
+                     from velotrade_watchlist import evidence as velotrade_evidence
+-                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None) for s in pending)
++                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None, followup_asset=asset) for s in pending)
+                     with store.connect() as db:
+                         from signal_service import reconcile_provisional
+                         if not state and asset.get('velotrade_symbol'):
+@@ -455,6 +455,8 @@
+             save(store,schedule_key,row['next_close_at'],row)
+             coverage.append(row)
+             store.log('Market check', json.dumps(row))
++    from alert_followups import run_due as run_followups
++    coverage.extend(run_followups(store, rules, now, stop))
+     from version_info import local_versions
+     from runtime_env import environment
+     status = dict(scanned_at=now,coverage=coverage,versions=local_versions(),environment=environment())
 --- a/platform_app.py
 +++ b/platform_app.py
 @@ -81,7 +81,7 @@
@@ -23,31 +43,11 @@
              key,text,attempts=note
              try:
                  # Strategy alerts share RSI's sound policy, even overnight.
--                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:'))
-+                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:', 'alert-followup:'))
+-                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:', 'named-candles:'))
++                is_signal = key.startswith(('pin-bars:', 'bb-pin-bars:', 'rsi-pb:', 'ma-cross:', 'trend-pin-bars:', 'named-candles:', 'alert-followup:'))
                  from pinbar_chart import notification_sender
                  send = send_telegram if current_dry_run else notification_sender(store, key, send_telegram)
                  outcome = 'dry-run' if current_dry_run else deliver_routed(store, token, chat_id, text, 'notification:' + key, send, silent=not is_signal and quiet_hours(), notification_key=key)
---- a/scanner.py
-+++ b/scanner.py
-@@ -402,7 +402,7 @@
-                     from near_alerts import annotation
-                     from near_rsi_atr import annotation as atr_annotation
-                     from velotrade_watchlist import evidence as velotrade_evidence
--                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None) for s in pending)
-+                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None, followup_asset=asset) for s in pending)
-                     with store.connect() as db:
-                         from signal_service import reconcile_provisional
-                         if not state and asset.get('velotrade_symbol'):
-@@ -436,6 +436,8 @@
-             save(store,schedule_key,row['next_close_at'],row)
-             coverage.append(row)
-             store.log('Market check', json.dumps(row))
-+    from alert_followups import run_due as run_followups
-+    coverage.extend(run_followups(store, rules, now, stop))
-     from version_info import local_versions
-     from runtime_env import environment
-     status = dict(scanned_at=now,coverage=coverage,versions=local_versions(),environment=environment())
 --- a/candle_strategy.py
 +++ b/candle_strategy.py
 @@ -60,6 +60,9 @@
@@ -69,6 +69,6 @@
 +    if (notification_key or '').startswith('alert-followup:') or event.startswith('notification:alert-followup:'):
 +        from alert_followups import deliver
 +        return deliver(store, token, text, event, send, silent=silent)
-     from velotrade_watchlist import deliver_if_owned
-     owned=deliver_if_owned(store,token,text,event,send,silent,payload,notification_key)
-     if owned is not None:return owned
+     if (notification_key or '').startswith('named-candles:') or event.startswith('notification:named-candles:'):
+         from named_candles import deliver
+         return deliver(store, token, text, event, send, silent, notification_key)
