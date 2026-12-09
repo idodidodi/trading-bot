@@ -1,3 +1,42 @@
+## Follow-up parent candle times — release change, reviewed 2026-12-09
+
+The deployed follow-up message's former single `Parent` timestamp is the original
+signal candle **close**, not its open or Telegram delivery time. The XRPUSD example
+closing 2026-12-09 08:00 Israel opened at 07:00 Israel.
+
+Approved release update (live verification is recorded separately in the host
+`FOLLOWUP_PARENT_TIMES_DEPLOYMENT.json` receipt): `register` stores `parent_open_at` from RSI
+P2's `pivot2` or the pinbar's `candle_at`; `parent_at` remains the close and retains
+its existing tracking/deduplication meaning. Messages explicitly label **Open**,
+**Close** and parent **Price**, with full dates and Israel times for both boundaries.
+Native boundaries are retained even for shortened 4h stock/session candles; no
+opening time is inferred by subtracting the nominal timeframe.
+
+Older watches recover the opening time from their exact saved parent when creating
+a follow-up: pinbars use their stored notification identity, RSI uses source,
+timeframe, direction, close and provisional regular stage. The source/bounds are
+checked before persisting the recovered open. Missing history renders `Open:
+unavailable`, never a guessed time. Previously sent/queued message text is not
+rewritten. This change applies to both follow-up groups and does not change signal
+qualification or tracking boundaries. Nine focused tests cover native registration,
+legacy recovery, missing/mismatched parents, shortened sessions, date rollover,
+the supplied XRP example and Telegram length limits.
+
+Read-only production coverage audit (managed revision 68, 2026-12-09): 37 configured
+assets select plain RSI or Pin Bars on 1h/4h. Actual follow-up processing/delivery
+has been observed for XRPUSD (spot), NEARUSD and STRKUSD (Kraken perpetuals), both
+parent frames enabled. DOGEUSD has Kraken-backed 4h parents; NVDA has Twelve Data
+4h parents; these feeds support 5m, but no follow-up delivery for these two was
+observed in this audit. The current Alpaca, Tiingo and Colmex adapters do not support
+5m: their parents may enroll, but those follow-ups cannot currently complete.
+This corrects the earlier limitation note that mentioned only Colmex. Recorded
+paused watches include ALK, AMAT, CRCL, HD, NDAQ and XAUUSD, as well as Colmex assets.
+RDW selects RSI only. Asset inclusion follows enabled parent strategies and native
+feed availability, rather than a separate hard-coded follow-up watchlist.
+
+Sources: `alert_followups.py` (`register`, `parent_opening`,
+`recover_parent_opening`, `message`, `process`), `test_followup_parent_times.py`.
+
 ## RSI and Pinbar Follow-ups — release implementation, reviewed 2026-12-08
 
 Status: tested against disposable PostgreSQL and approved for publication.

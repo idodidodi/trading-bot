@@ -42,10 +42,50 @@ def register(db, kind, signal, asset, parent_event=None):
         from platform_app import signal_alert_event
         parent_event = signal_alert_event(signal)
     payload = dict(asset=asset, parent_event=parent_event, timeframe=signal['timeframe'], parent_at=end,
+                   parent_open_at=parent_opening(kind, signal, end),
                    reference=reference, low=signal.get('low'), high=signal.get('high'))
     db.execute('''INSERT INTO alert_followup_tracks(id,kind,source,direction,payload,chat,cursor_at)
         VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s) ON CONFLICT DO NOTHING''',
         (key, kind, source, signal['direction'], json.dumps(payload), route[0], end))
+
+
+def parent_opening(kind, signal, closed_at):
+    """Use native candle boundaries, including shortened exchange sessions."""
+    opened = signal.get('pivot2' if kind == 'rsi' else 'candle_at')
+    return opened if isinstance(opened, int) and 0 < opened < closed_at else None
+
+
+def recover_parent_opening(db, track):
+    """Older watches omitted the open; recover from the exact stored parent."""
+    p = track['payload']
+    if p.get('parent_open_at') is not None:
+        return
+    if track['kind'] == 'pin-bars':
+        event = p.get('parent_event') or ''
+        if not event.startswith('notification:pin-bars:'):
+            return
+        row = db.execute('SELECT payload FROM pin_bar_signals WHERE id=%s',
+                         (event.removeprefix('notification:pin-bars:'),)).fetchone()
+    else:
+        row = db.execute("""SELECT payload FROM signals
+            WHERE payload::jsonb->>'symbol'=%s AND payload::jsonb->>'timeframe'=%s
+            AND payload::jsonb->>'direction'=%s
+            AND (payload::jsonb->>'confirmed_at')::bigint=%s
+            AND payload::jsonb->>'signal_status'='provisional'
+            AND COALESCE(payload::jsonb->>'divergence_type','regular')='regular'
+            LIMIT 1""", (track['source'],p['timeframe'],track['direction'],p['parent_at'])).fetchone()
+    if not row:
+        return
+    signal = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+    source = signal.get('source') if track['kind'] == 'pin-bars' else signal.get('symbol')
+    if (source != track['source'] or signal.get('timeframe') != p['timeframe']
+            or signal.get('direction') != track['direction'] or signal.get('confirmed_at') != p['parent_at']):
+        return
+    opened = parent_opening(track['kind'], signal, p['parent_at'])
+    if opened is not None:
+        p['parent_open_at'] = opened
+        db.execute('UPDATE alert_followup_tracks SET payload=%s::jsonb WHERE id=%s',
+                   (json.dumps(p),track['id']))
 
 
 def cancellation(track, candle, *, closed=True):
@@ -117,7 +157,8 @@ def message(tracks, signal, links=None):
         movement = (signal['price2']/p['reference']-1)*100*(1 if long else -1)
         boundary = (p['low'] if long else p['high']) if track['kind'] == 'pin-bars' else p['reference']*(.99 if long else 1.01)
         mode = '5m close beyond' if track['kind'] == 'pin-bars' else 'price reaches'
-        lines += [f"Parent: {p['timeframe']} · {stamp(p['parent_at'])} · {p['reference']:g}",
+        opened = stamp(p['parent_open_at']) if p.get('parent_open_at') is not None else 'unavailable'
+        lines += [f"Parent: {p['timeframe']} · Open: {opened} · Close: {stamp(p['parent_at'])} · Price: {p['reference']:g}",
                   f"Move in signal direction: {movement:+.3f}% · Boundary: {mode} {boundary:g}"]
         if (links or {}).get(track['id']):
             lines.append('Original alert: ' + links[track['id']])
@@ -178,6 +219,7 @@ def process(store, ids, candles, rules, now, observed=()):
             key = PREFIX + identity([tracks[0]['source'], *group])
             links = {}
             for track, _ in members:
+                recover_parent_opening(db, track)
                 parent_event = track['payload'].get('parent_event')
                 if parent_event:
                     delivery = db.execute('''SELECT details::jsonb->>'chat_id',details::jsonb->>'message_id'
