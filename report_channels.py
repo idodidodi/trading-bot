@@ -10,7 +10,7 @@ import ssl
 import time
 import urllib.request
 
-ORIGIN = 'https://reports.family-trading-bot.dynv6.net'
+ORIGIN = 'https://family-periodic-reports.idodidodi.workers.dev'
 SENDER = 'idoayal449@gmail.com'
 RECIPIENTS = ('idodidodi@gmail.com', 'moayal@gmail.com')
 

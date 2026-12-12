@@ -22,7 +22,7 @@ deadline. Already confirmed Telegram deliveries may finish email retries separat
 cloud/report-digests.sql creates a private queue. The worker checks ownership,
 effects, dry run and managed report enablement. report_channels.py uploads and
 checks PDF sizes through cloud/report-downloads/worker.mjs before publishing.
-Use a private R2 bucket with lifecycle.json set to 90 days. The Worker validates
+Use the dedicated family-periodic-reports.idodidodi.workers.dev endpoint and a private R2 bucket with lifecycle.json set to 90 days. The Worker validates
 SHA-256 on upload and requires HMAC authorization for each object and operation.
 The signed download URLs are usable by anyone holding them for 30 days from batch
 creation. No directory listing. Keep REPORT_SIGNING_KEY only in Worker secrets
