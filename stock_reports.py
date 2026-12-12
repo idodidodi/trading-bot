@@ -222,6 +222,9 @@ def save(store, key, owner, run, state='scanning', retry=0):
 def run_due(store, config, rules, now=None, stop=None):
     if not enabled(config):
         return
+    import report_digest
+    if report_digest.active():
+        report_digest.wake(store, stop)
     now = int(time.time()*1000) if now is None else now
     with store.connect() as db:
         if not db.execute("SELECT to_regclass('bot_runtime.stock_report_runs')").fetchone()[0]:
@@ -230,13 +233,13 @@ def run_due(store, config, rules, now=None, stop=None):
         # Expire each run by its own calendar; daily retries cross Israel midnight.
         day=datetime.fromtimestamp(now/1000,ZONE).date().isoformat()
         db.execute("""UPDATE stock_report_runs SET state='missed'
-            WHERE state NOT IN ('sent','missed','incomplete') AND
+            WHERE state NOT IN ('sent','missed','incomplete','digest-ready','digest-batched') AND
             CASE WHEN payload::jsonb ? 'expires_at' THEN (payload::jsonb->>'expires_at')::bigint<=%s
                  ELSE day<%s END""", (now,day))
     for frame in due(now):
         if stop is not None and stop.is_set():
             return
-        process(store,frame,rules,now,stop)
+        process(store,frame,rules,now,stop,custom_enabled=config["stock_reports"].get("custom_stocks",False))
 
     # The additional universe has separate report identities and frozen membership.
     # Run it after the existing jobs so their scheduling and progress take priority.
@@ -251,7 +254,7 @@ def run_due(store, config, rules, now=None, stop=None):
         store.log('Custom stock reports unavailable', 'Check custom-report-stocks.txt')
 
 
-def process(store, frame, rules, now, stop, *, job=None):
+def process(store, frame, rules, now, stop, *, job=None, custom_enabled=False):
     from stock_report_data import membership, fetch_batch, fetch_preclose, market_caps
     from postgres_store import assert_worker
     job = schedules(now).get(frame) if job is None else job
@@ -263,7 +266,7 @@ def process(store, frame, rules, now, stop, *, job=None):
     frame=job['frame']
     with store.connect() as db:
         db.execute("INSERT INTO stock_report_runs(id,day,frame,state,payload) VALUES(%s,%s,%s,'scanning',%s) ON CONFLICT DO NOTHING",(key,day,frame,json.dumps(skeleton)))
-        row=db.execute("UPDATE stock_report_runs SET owner=%s,locked_until=extract(epoch FROM clock_timestamp())+1800 WHERE id=%s AND state NOT IN ('sent','missed','incomplete') AND locked_until<extract(epoch FROM clock_timestamp()) AND next_attempt<=%s RETURNING payload,state",(owner,key,now/1000)).fetchone()
+        row=db.execute("UPDATE stock_report_runs SET owner=%s,locked_until=extract(epoch FROM clock_timestamp())+1800 WHERE id=%s AND state NOT IN ('sent','missed','incomplete','digest-ready','digest-batched') AND locked_until<extract(epoch FROM clock_timestamp()) AND next_attempt<=%s RETURNING payload,state",(owner,key,now/1000)).fetchone()
     if not row:
         return
     run=json.loads(row[0]);state=row[1]
@@ -317,6 +320,16 @@ def process(store, frame, rules, now, stop, *, job=None):
         from local_settings import delivery_dry_run
         if delivery_dry_run(store,os.environ.get('DRY_RUN','false').lower()=='true'):
             save(store,key,owner,run,'dry-run',time.time()+300);return
+        import report_digest
+        if report_digest.active():
+            if not eligible(run):
+                save(store,key,owner,run,'missed')
+                return
+            run['digest_expected'] = report_digest.expected(run, custom_enabled or bool(run.get('report_group')))
+            run['digest_ready'] = time.time()
+            save(store,key,owner,run,'digest-ready')
+            report_digest.wake(store,stop)
+            return
         with store.connect() as db:
             docs=db.execute('SELECT id,filename,strategy,caption,content FROM stock_report_documents WHERE run_id=%s AND NOT delivered ORDER BY id',(key,)).fetchall()
         from telegram_documents import deliver_document

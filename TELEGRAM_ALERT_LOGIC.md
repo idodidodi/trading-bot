@@ -1,8 +1,54 @@
 # Telegram alert logic — canonical reference
 
+## Periodic digest delivery — last reviewed 2026-12-12
+
+Implemented locally, pending deployment. This section supersedes attachment delivery
+below only when PERIODIC_DIGEST_ENABLED=true. Existing detection, membership,
+eligibility, duplicate handling and scheduling stay in stock_reports.py and
+custom_stock_reports.py. The live files checked on December 12 still use separate
+Telegram attachments. No intraday jobs are part of this pipeline.
+
+stock_reports.run_due and process wake report_digest.py inside the owning scanner.
+The worker saves PDF/TXT bytes as before, then queues each eligible run with its
+expected peers. Group by exact scheduled instant across S&P and enabled Custom
+Stocks including daily, weekly, monthly, and provisional pre-close jobs. Dispatch
+as soon as complete. With missing peers, allow up to 30 minutes from first ready
+(5-second polling margin, shortened to reserve a minute before expiry). Late peers
+form another batch. The cap covers waiting for peers. Network delays, downtime and
+retries can delay actual receipt. Outstanding peers and incomplete coverage are
+identified separately. Unsent Telegram batches expire at the existing report
+deadline. Already confirmed Telegram deliveries may finish email retries separately.
+
+cloud/report-digests.sql creates a private queue. The worker checks ownership,
+effects, dry run and managed report enablement. report_channels.py uploads and
+checks PDF sizes through cloud/report-downloads/worker.mjs before publishing.
+Use a private R2 bucket with lifecycle.json set to 90 days. The Worker validates
+SHA-256 on upload and requires HMAC authorization for each object and operation.
+The signed download URLs are usable by anyone holding them for 30 days from batch
+creation. No directory listing. Keep REPORT_SIGNING_KEY only in Worker secrets
+and the Linux worker environment. Disable request URL logging and traces for
+this endpoint because URLs convey access.
+
+One HTML Telegram message per batch goes only to TELEGRAM_STOCK_REPORT_CHAT_ID
+using the existing ledger and per-minute sound cap. No Telegram attachments.
+Matching PDFs and coverage notes are linked, zero matches have no link and
+unavailable data is labeled. The two temporary onboarding lines in render are
+active until manually commented out on January 12, 2027. No template date switch.
+
+Gmail SMTP over verified TLS uses LINUX_MAILER_APP_CODE from the worker environment
+for idoayal449@gmail.com. One email to idodidodi@gmail.com and moayal@gmail.com
+includes PDF links and original nonempty strategy TXT files. Coverage and empty
+lists are excluded. Skip email if no eligible TXT. Preserve the unprefixed symbol
+warning. Retry unfinished deliveries every five minutes, recording Telegram
+success and accepted email recipients separately. Ambiguous remote acceptance
+before local commit can still duplicate a delivery. Previously completed reports
+are never replayed. Deploy the SQL, private storage and secrets before enabling
+the flag. Switch only between report windows with no pending legacy deliveries.
+
+
 ## Periodic TXT companions and completed-month custom Pin Bars — reviewed 2026-12-02
 
-Local changes awaiting push/deployment approval. `stock_reports.artifacts` records
+Previous attachment behavior deployed at eccfe63. `stock_reports.artifacts` records
 exact distinct tickers shown in each PDF table. `stock_report_watchlist.attachments`
 adds a UTF-8 `.txt` with the identical basename immediately after every newly
 created periodic PDF: S&P 500 and Custom Stocks, all timeframes and strategies,

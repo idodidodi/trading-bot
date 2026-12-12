@@ -1,0 +1,1 @@
+{"rules":[{"id":"expire-report-pdfs","enabled":true,"conditions":{"prefix":""},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":7776000}}}]}
