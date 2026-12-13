@@ -11,6 +11,7 @@ import time
 import urllib.request
 
 ORIGIN = 'https://family-periodic-reports.idodidodi.workers.dev'
+REPORT_AGENT = 'FamilyTradingBot/1.0.6'
 SENDER = 'idoayal449@gmail.com'
 RECIPIENTS = ('idodidodi@gmail.com', 'moayal@gmail.com')
 
@@ -33,11 +34,11 @@ def publish(name, data, url):
     # The Worker checks the SHA-256 in the object key against the received bytes.
     target, signature = signed(name, data, 'PUT', int(time.time()) + 300)
     req = urllib.request.Request(target, data, method='PUT', headers={
-        'Content-Type':'application/pdf', 'X-Report-Signature':signature})
+        'User-Agent':REPORT_AGENT, 'Content-Type':'application/pdf', 'X-Report-Signature':signature})
     with urllib.request.urlopen(req, timeout=15) as response:
         if response.status != 204:
             raise ValueError('Report upload failed')
-    with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=15) as response:
+    with urllib.request.urlopen(urllib.request.Request(url, method='HEAD', headers={'User-Agent':REPORT_AGENT}), timeout=15) as response:
         if response.status != 200 or int(response.headers['Content-Length']) != len(data):
             raise ValueError('Report verification failed')
 

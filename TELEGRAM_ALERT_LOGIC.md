@@ -1,8 +1,8 @@
 # Telegram alert logic — canonical reference
 
-## Periodic digest delivery — last reviewed 2026-12-12
+## Periodic digest delivery — last reviewed 2026-12-13
 
-Implemented locally, pending deployment. This section supersedes attachment delivery
+Linux modules installed with digest delivery disabled pending signed download verification. Private bucket and Worker provisioned December 13. This section supersedes attachment delivery
 below only when PERIODIC_DIGEST_ENABLED=true. Existing detection, membership,
 eligibility, duplicate handling and scheduling stay in stock_reports.py and
 custom_stock_reports.py. The live files checked on December 12 still use separate
@@ -21,7 +21,7 @@ deadline. Already confirmed Telegram deliveries may finish email retries separat
 
 cloud/report-digests.sql creates a private queue. The worker checks ownership,
 effects, dry run and managed report enablement. report_channels.py uploads and
-checks PDF sizes through cloud/report-downloads/worker.mjs before publishing.
+checks PDF sizes through cloud/report-downloads/worker.mjs before publishing. Both PUT and HEAD identify the FamilyTradingBot client because the Cloudflare edge rejects the default Python client with error 1010.
 Use the dedicated family-periodic-reports.idodidodi.workers.dev endpoint and a private R2 bucket with lifecycle.json set to 90 days. The Worker validates
 SHA-256 on upload and requires HMAC authorization for each object and operation.
 The signed download URLs are usable by anyone holding them for 30 days from batch
