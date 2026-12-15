@@ -1,5 +1,58 @@
 # Telegram alert logic — canonical reference
 
+## STRK hourly volume test — last reviewed 2026-12-15
+
+Local, opt-in Trading Signals producer. The production bot's read-only getChat
+and getChatMember checks verified the basic group Test Strategies (`-5420465324`)
+and administrator membership on 2026-12-15. No delivery or activation is implied.
+
+- The existing non-legacy scanner process starts `strk_volume.worker` only with
+  `STRK_VOLUME_TEST_ENABLED=1`. The managed Kraken instrument `PF_STRKUSD`
+  must be enabled for 1h. No general signal subscriptions, watchlists, personal
+  routes, follow-ups or portfolio routes participate. No account credentials
+  or order endpoints are used by this strategy.
+- Each UTC hour permits one long signal. At minutes 10 and 15, allow 4 seconds
+  for publication and check during the remainder of that minute. Evaluate
+  scheduled checks only, with no historical catch-up. Fetch Kraken Futures
+  trade candles for the 400 prior hours and the completed 5m bars of the
+  current hour. Reject incomplete, invalid, disordered or unclosed history.
+- Last closed hourly close > EMA20 > EMA20 three hours earlier. The developing
+  candle must rise at least 0.4 times the mean of the prior 14 hourly true
+  ranges and close in its top 20%. Its elapsed volume must reach 5 times
+  the prior 20-hour mean at that same elapsed minute, with positive median,
+  and equal or exceed 90 of the previous 100 comparable volumes. The latest
+  5m volume rate must reach 1.5 times the positive rate since the hour
+  opened up to that 5m bar. No taker-direction or VWAP qualification.
+- `strk_volume.publish` freezes the payload in `bot_runtime.strk_volume_signals`
+  with primary key and delivery event ID `strk-volume-v1:<hour_start>`.
+  Times are UTC epoch seconds. The payload includes strategy, source, side,
+  timeframe, hour_start, checkpoint, expires_at (checkpoint + 300 seconds),
+  hour_end, price, atr14, risk_fraction (0.5 × ATR14 / price), native volume,
+  volume_source, volume_type, volume_avg_20, rvol, percentile_100 and
+  acceleration. This partial observation stays separate from closed-bar RVOL.
+  Checkpoints without an existing event log qualification to activity_log.
+- A reservation consumes the hour even in dry-run, disabled-at-send or
+  ambiguous states. Use `telegram_delivery.deliver` only for the fixed group,
+  with worker ownership and effects gates, standard per-destination sound
+  reservation and the existing Telegram sender. Never fall back to General.
+  A positive message ID and committed accepted delivery are required for
+  `sent`. On an ambiguous result leave `sending` for reconciliation, never
+  automatically resend. Pre-reservation errors retry after 8 seconds within
+  the same minute. Dry-run and skipped rows cannot trigger Companion.
+- A future read-only consumer must require `sent` AND matching
+  `activity_log` telegram-delivered evidence (event_id, chat_id, message_id),
+  deduplicate by ID and reject stale or preactivation events. The Mac
+  Companion side is planning only, limited to the main Bybit demo with a
+  5% equity notional cap. HyroDemo is excluded.
+
+Sources are `platform_app.py` at scanner startup, `strk_volume.py`,
+`cloud/strk-volume.sql`, `telegram_delivery.py` and `test_strk_volume.py`.
+Install the SQL with a schema owner after the worker role. Linux runs a
+different shared-engine source tree. Apply only the startup hook to its
+verified platform_app.py and add the new module. Never replace the full
+Linux platform_app.py from this checkout. Leave the switch off until
+publication approval.
+
 ## Informational signal volume — last reviewed 2026-12-15
 
 Local implementation pending publication. Apply `cloud/signal-volume.sql` after

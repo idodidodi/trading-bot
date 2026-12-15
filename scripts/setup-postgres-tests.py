@@ -8,7 +8,7 @@ import psycopg
 files=['test_auth_stub.sql','schema.sql','backtests.sql','providers.sql','sharing.sql','signal-actions.sql','followups.sql',
        'momentum.sql','family-upgrade.sql','pin-bars.sql','csv-backtests.sql',
        'asset-strategies.sql','bb-pin-bars.sql','backtest-period.sql','backtest-sorting-pagination.sql','telegram-delivery.sql',
-       'telegram-routing.sql','rsi-pb.sql','postgres-runtime.sql','postgres-dashboard.sql','postgres-worker-role.sql','signal-volume.sql',
+       'telegram-routing.sql','rsi-pb.sql','postgres-runtime.sql','postgres-dashboard.sql','postgres-worker-role.sql','signal-volume.sql','strk-volume.sql',
        'telegram-checklist.sql','stock-reports.sql','report-digests.sql','telegram-personal.sql','divergence-chasing.sql','kraken-intraday.sql','crypto-auto-chase.sql','bybit-demo.sql','signal-service.sql','signal-discovery.sql','rsi-context-cache.sql','colmex.sql','ma-cross.sql','telegram-notification-sound.sql','telegram-asset-subscriptions.sql','near-group-preferences.sql']
 with psycopg.connect(test_dsn(),autocommit=True) as db:
     if db.execute("SELECT to_regclass('public.dashboard_records')").fetchone()[0]:

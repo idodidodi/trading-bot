@@ -703,6 +703,10 @@ def main():
         prepare_store(store)
         scanner_thread = threading.Thread(target=resilient_worker(scanner_worker, 'scanner'), args=(store, config, rules, stop), daemon=True)
         scanner_thread.start()
+        if os.environ.get('STRK_VOLUME_TEST_ENABLED') == '1':
+            from strk_volume import worker as strk_worker
+            threading.Thread(target=resilient_worker(strk_worker, 'strk-volume'),
+                args=(store, token, dry_run, send_telegram, stop), name='strk-volume', daemon=True).start()
         if os.environ.get("COLMEX_FILES_DIR"):
             from colmex_runtime import worker as colmex_worker
             colmex_thread = threading.Thread(target=resilient_worker(colmex_worker, "colmex"),
