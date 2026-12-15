@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 from hashlib import sha256
 import json
+import math
 import os
 import sys
 
@@ -73,7 +74,44 @@ def finer_series(db, series, now, public):
     return lower
 
 
-def snapshot(db, bot_id, days, public=None):
+# Only signal attributes with defined dashboard use may leave the worker.
+FIELDS = """asset market version signal_status alert_timing divergence_type
+    pinbar_direction pinbar_relation pattern_name setup_type spacing rsi1 rsi2
+    price1 price2 band1 band2 band_touch_price open high low close body upper_wick
+    lower_wick fast_ema slow_ema fast_sma slow_sma previous_fast_sma previous_slow_sma
+    atr roc_pct score confirmed_at detected_at candle_at pivot1 pivot2 pivot1_closed_at
+    pivot2_closed_at pivot_closed_at""".split()
+
+
+def attributes(signal):
+    fields = {}
+
+    def pick(source, names, prefix=""):
+        if not isinstance(source, dict):
+            return
+        for key in names:
+            value = source.get(key)
+            if isinstance(value, bool):
+                value = "Yes" if value else "No"
+            if ((isinstance(value, str) and 0 < len(value) <= 128) or
+                    (type(value) in (float, int) and math.isfinite(value))):
+                fields[prefix + key] = value
+
+    pick(signal, FIELDS)
+    pick(signal.get("wyckoff"), ("stage", "move_atr", "efficiency", "volume_pressure",
+                                 "volume_available", "estimated"), "wyckoff_")
+    pick(signal.get("rules"), ("rsi_profile", "rsi_period", "rsi_tolerance", "band_slope_period",
+                               "max_band_slope_pct", "min_spacing", "max_spacing", "pivot_left",
+                               "pivot_right", "bb_period", "bb_multiplier", "price_source"), "rule_")
+    refs = signal.get("divergences")
+    if isinstance(refs, list):
+        fields["divergence_count"] = len(refs)
+        for index, ref in enumerate(refs[:5], 1):
+            pick(ref, ("rsi1", "rsi2", "direction", "price1", "price2", "spacing"), f"ref_{index}_")
+    return fields
+
+
+def snapshot(db, bot_id, days, public=None, feed_names=None):
     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     db.execute("SET LOCAL statement_timeout = '15s'")
     now = db.execute("SELECT floor(extract(epoch from now())*1000)::bigint").fetchone()[0]
@@ -105,10 +143,13 @@ def snapshot(db, bot_id, days, public=None):
         timeframe, at = signal["timeframe"], signal["confirmed_at"]
         if not isinstance(at, int) or at > now:
             continue
+        if feed_names is not None:
+            feed_names[digest(feed)] = feed
         pair = (feed, timeframe)
         series[pair] = min(at, series.get(pair, at))
         rows[chats[event]].append(dict(symbol=signal["symbol"].split(":")[-1],
-            strategy=strategy, direction=signal["direction"], timeframe=timeframe, at=at,
+            provider=feed.split(":")[0], instrument=feed.split(":")[-1],
+            fields=attributes(signal), strategy=strategy, direction=signal["direction"], timeframe=timeframe, at=at,
             series=digest(json.dumps(pair)), feedKey=digest(feed)))
     candles = {}
     for pair, start in series.items():

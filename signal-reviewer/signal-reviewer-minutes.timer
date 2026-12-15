@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for unresolved signal review intervals
+
+[Timer]
+OnStartupSec=30
+OnUnitActiveSec=5min
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

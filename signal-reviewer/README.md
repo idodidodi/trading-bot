@@ -35,3 +35,15 @@ Spot history begins with the latest available page per interval and accumulates 
 ## Report tab visibility
 
 Only Crypto tabs appear by default. Right-click a report tab and choose **Hide tab**. Use **•••** to show or hide any group, including when all tabs are hidden. Overrides stay in this browser for the current site and apply to subsequent refreshes. This only changes presentation. Every group remains available in the authenticated snapshot.
+
+## Automatic minute review
+
+The snapshot job identifies the first disputed candle for each review after exhausting matching cached intervals. It writes only feed names and time ranges to a private temporary request file. The independent signal-reviewer-minutes user timer checks every five minutes. The next snapshot includes complete minute windows. If a later candle becomes disputed, a subsequent cycle handles it. The browser still checks coverage and prices before accepting any subdivision.
+
+The reader uses existing Colmex MT4 M1 bid exports with the verified UTC policy, Alpaca split-adjusted SIP stock bars, Tiingo XAU/USD, and public Kraken spot trades for older missing spot intervals. Credentialed data requests use the existing Linux provider settings solely on the host. The reader never places orders or modifies trading tables. A private eight-day runtime cache avoids refetching successful intervals and retries incomplete coverage after an hour. Kraken futures continue to use public trade candles. There is no automatic Twelve Data backfill. Unsupported feeds, mismatched prices, gaps, and unresolved minute ties stay unavailable.
+
+## Filtering a group
+
+Select one or more signal timeframes in the TF row. A signal can match any selected timeframe and must meet every additional condition. Use **+ Filter** repeatedly for ranges and combinations. Blank values have no effect. Missing fields require the explicit availability operators. Times are UTC. Percentage comparisons use the displayed two decimals. Filters are kept separately for each group in the current browser tab session, including across reloads. **Clear** resets the selected group's filters. Both review counts reflect the filtered rows.
+
+Signal-specific choices appear when available, including RSI, bands, pivot times, wick and body measures, moving averages, rule parameters, Wyckoff measures and the first five divergence references. The browser receives allowlisted values only. Raw configuration and provider credentials stay on the server.

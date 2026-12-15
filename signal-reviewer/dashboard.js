@@ -15,6 +15,8 @@ const samples = {
 };
 let groups, group;
 let historyView = false;
+const filterRows = createFilters(document.querySelector('#filters'), render);
+let sourceMode;
 const views = document.querySelector('#views');
 const tabs = document.querySelector('#groups');
 const results = document.querySelector('#results');
@@ -160,12 +162,12 @@ function render() {
     boxes[i].checked = !button.hidden;
     button.setAttribute('aria-pressed', button.textContent === group);
   });
+  const rows = filterRows(group, groups[group], sourceMode);
   views.hidden = group === undefined;
   if (group === undefined) {
     results.textContent = 'All groups are hidden. Choose ••• to show a tab.';
     return;
   }
-  const rows = groups[group];
   for (const [index, button] of [...views.children].entries()) {
     const completed = index === 1;
     button.textContent = `${completed ? 'History' : 'Live signals'} (${rows.filter(row => row.r.complete === completed).length})`;
@@ -188,6 +190,7 @@ function addButton(parent, label, select) {
   return button;
 }
 function display(data, asOf) {
+  sourceMode = asOf ? 'snapshot' : 'samples';
   groups = data;
   selectVisibleGroup();
   buildGroupTabs();
@@ -204,8 +207,9 @@ function display(data, asOf) {
 function showSamples() {
   const data = {};
   for (const [name, rows] of Object.entries(samples)) {
-    data[name] = rows.map(([symbol, direction, start, entry, quotes]) =>
-      ({symbol, direction, start, entry, r: review({direction, entry, quotes})}));
+    data[name] = rows.map(([symbol, direction, start, entry, quotes], index) =>
+      ({symbol, direction, start, entry, timeframe: index % 2 ? '1h' : '4h', strategy: index % 2 ? 'pin-bars' : 'rsi',
+        context: index % 2 ? 'pin-bars · 1h' : 'rsi · 4h', r: review({direction, entry, quotes})}));
   }
   display(data);
 }
@@ -229,11 +233,11 @@ function loadSnapshot({version, groups, candles, asOf, lower = {}}) {
   }
   for (const {name, signals} of groups) {
     if (typeof name !== 'string' || !name.trim() || name in data) throw Error();
-    data[name] = signals.map(({symbol, strategy, timeframe, at, direction, series, feedKey}) => {
+    data[name] = signals.map(({symbol, strategy, timeframe, at, direction, series, feedKey, fields, provider, instrument}) => {
       direction = directions.get(direction);
       if (!direction || !validTime(at) || at > asOf ||
           ![symbol, strategy, timeframe, series].every(v => typeof v === 'string' && v)) throw Error();
-      return {symbol, direction, start: at, context: `${strategy} · ${timeframe}`,
+      return {symbol, direction, start: at, timeframe, strategy, provider, instrument, fields, context: `${strategy} · ${timeframe}`,
         ...reviewCandles(direction, at, Object.hasOwn(candles, series) ? candles[series] : [],
           Object.hasOwn(lower, feedKey) ? lower[feedKey] : {})};
     });

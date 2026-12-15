@@ -1,0 +1,11 @@
+[Unit]
+Description=Read original minute prices for disputed signal reviews
+After=signal-reviewer.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/apps/signal-reviewer
+ExecStart=%h/apps/trading-bot-postgres/.venv/bin/python -B original_minutes.py
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=260

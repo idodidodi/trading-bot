@@ -7,6 +7,7 @@
   <title>Signal Performance Reviewer</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="review.js"></script>
+  <script defer src="filters.js"></script>
   <script defer src="dashboard.js"></script>
 </head>
 <body>
@@ -25,6 +26,7 @@
   <p class="notice">Simulated signal results only. No trades were placed. All times are UTC on 15 Dec 2026.</p>
   <main>
     <nav aria-label="Telegram report group" id="groups"></nav>
+    <section id="filters" aria-label="Filter this group"></section>
     <div id="views" role="group" aria-label="Review status"></div>
     <p class="rules">Stop loss <b>0.5%</b> · At <b>+1%</b>, take profit on half and track the rest with a <b>0.5%</b> trailing stop.</p>
     <section aria-live="polite" id="results"></section>

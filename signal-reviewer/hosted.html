@@ -9,6 +9,7 @@
   <script defer src="/web/config.js"></script>
   <script defer src="/web/clerk-session.js"></script>
   <script defer src="/signal-reviewer/review.js"></script>
+  <script defer src="/signal-reviewer/filters.js"></script>
   <script defer src="/signal-reviewer/dashboard.js"></script>
   <script defer src="/signal-reviewer/hosted.js"></script>
 </head>
@@ -26,6 +27,7 @@
   <p class="notice" role="status">Checking dashboard access…</p>
   <main hidden>
     <nav aria-label="Telegram report group" id="groups"></nav>
+    <section id="filters" aria-label="Filter this group"></section>
     <div id="views" role="group" aria-label="Review status"></div>
     <p class="rules">Stop loss <b>0.5%</b> · At <b>+1%</b>, take profit on half and track the rest with a <b>0.5%</b> trailing stop.</p>
     <section aria-live="polite" id="results"></section>

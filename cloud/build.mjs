@@ -43,7 +43,7 @@ console.log(`Built static dashboard in dist/ (${assets.length + 2} public files)
 if (clerkMode) {
   const reviewer = resolve(out, 'signal-reviewer');
   await mkdir(reviewer);
-  for (const file of ['hosted.html','hosted.js','dashboard.js','review.js','style.css']) {
+  for (const file of ['hosted.html','hosted.js','filters.js','dashboard.js','review.js','style.css']) {
     await copyFile(resolve(root, 'signal-reviewer', file), resolve(reviewer, file === 'hosted.html' ? 'index.html' : file));
   }
 }
