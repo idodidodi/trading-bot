@@ -35,6 +35,19 @@ function stamp(value) {
   return value == null ? 'Unavailable' : new Date(value).toISOString().slice(0, 16).replace('T', ' ');
 }
 
+const reviewDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+});
+
+function detailStamp(value) {
+  if (typeof value !== 'number') return stamp(value);
+  const day = new Date(value).getUTCDate();
+  const suffix = day >= 11 && day <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] || 'th');
+  const date = reviewDate.formatToParts(value)
+    .map(part => part.type === 'day' ? part.value + suffix : part.value).join('');
+  return date + ' ' + stamp(value).slice(-5);
+}
+
 function escapeText(value) {
   const span = document.createElement('span');
   span.textContent = value;
@@ -61,11 +74,11 @@ function card({ symbol, direction, start, entry, r, context }) {
     ${r.frames?.length ? `<p class="range">Finer candles checked · ${r.frames.join(' → ')}</p>` : ''}
     <details><summary>Review details</summary>
       <p>${r.trail !== null
-        ? `At ${stamp(r.targetTime)}, half reached +1% at ${price(r.target)}. The result combines that half with the remaining half at the ${r.complete ? 'trailing stop' : 'latest price'}.`
+        ? `At ${detailStamp(r.targetTime)}, half reached +1% at ${price(r.target)}. The result combines that half with the remaining half at the ${r.complete ? 'trailing stop' : 'latest price'}.`
         : r.complete ? 'The initial stop was reached before the target. The full signal ended at −0.5%.'
         : r.status === 'Ambiguous candle' ? (r.minuteTie
-          ? `The 1m candle ending ${stamp(r.disputedAt)} UTC still permits different exit sequences. The result is unavailable.`
-          : `The candle ending ${stamp(r.disputedAt)} UTC has conflicting outcomes. Complete matching finer candles are unavailable.`)
+          ? `The 1m candle ending ${detailStamp(r.disputedAt)} UTC still permits different exit sequences. The result is unavailable.`
+          : `The candle ending ${detailStamp(r.disputedAt)} UTC has conflicting outcomes. Complete matching finer candles are unavailable.`)
         : r.price === null ? 'A signal price or follow-up candle is unavailable.' : 'The full signal is still being evaluated. The trailing stop starts at the half target.'}</p>
       <p>Simulations assume exact threshold fills and exclude fees and slippage.</p>
     </details>
