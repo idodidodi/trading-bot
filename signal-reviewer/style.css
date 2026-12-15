@@ -67,3 +67,24 @@ input::file-selector-button { background: #25334b; color: #e8edf7; border: 1px s
 #error { color: #ffac9f }
 #error:empty { display: none }
 h2, button, small { overflow-wrap: anywhere }
+#views[hidden], .report-group[hidden] { display: none }
+.group-menu { position: relative; margin-left: auto; align-self: center }
+.group-menu summary {
+  list-style: none; border: 1px solid #40506b; border-radius: 8px;
+  padding: 10px 14px; letter-spacing: 2px; font-size: 15px;
+}
+.group-menu summary::-webkit-details-marker { display: none }
+.group-menu > div, .group-context {
+  z-index: 5; background: #1d293b; border: 1px solid #40506b;
+  color: #e8edf7; box-shadow: 0 10px 32px #0007; border-radius: 10px;
+}
+.group-menu > div {
+  position: absolute; right: 0; top: calc(100% + 8px); padding: 12px;
+  width: min(280px, 88vw); max-height: min(52vh, 500px); overflow: auto;
+}
+.group-menu strong { font-size: 13px; margin: 6px }
+.group-menu label { display: flex; align-items: center; padding: 9px 5px; gap: 8px; cursor: pointer; overflow-wrap: anywhere }
+.group-menu label:hover { background: #293b55 }
+.group-menu input { accent-color: var(--accent) }
+.group-context { position: fixed; inset: auto; margin: 0; padding: 4px }
+.group-context button { text-align: left; min-width: 130px; border: 0; padding: 9px 12px }

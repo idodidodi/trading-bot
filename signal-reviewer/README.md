@@ -31,3 +31,7 @@ On trading-linux the user timer runs `refresh.py` from ~/apps/signal-reviewer wi
 The read-only exporter includes matching lower intervals from candle_cache. On Linux, the optional signal-reviewer-prices user timer runs public_prices.py every five minutes. It uses only public Kraken trade OHLC GET requests for the exact spot pairs and perpetual contracts listed there. It does not authenticate, read the database, or use scanner configuration. It keeps up to eight days in a private runtime file, which can disappear on reboot. The separate snapshot reader prefers database candles on overlap and sends compressed detail to the authenticated browser. The existing one-minute reviewer refresh is unchanged.
 
 Spot history begins with the latest available page per interval and accumulates over time. Futures can page back through the review window. Other providers use cached candles only. Incomplete sessions and mismatched prices remain unresolved if no finer complete series is available. Local snapshot imports work without a network connection.
+
+## Report tab visibility
+
+Only Crypto tabs appear by default. Right-click a report tab and choose **Hide tab**. Use **•••** to show or hide any group, including when all tabs are hidden. Overrides stay in this browser for the current site and apply to subsequent refreshes. This only changes presentation. Every group remains available in the authenticated snapshot.

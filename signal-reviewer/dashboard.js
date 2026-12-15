@@ -70,8 +70,101 @@ function card({ symbol, direction, start, entry, r, context }) {
   </article>`;
 }
 
+// Browser-local layout only. Store explicit overrides so new non-crypto
+// groups stay hidden and newly added crypto groups appear automatically.
+const menu = document.createElement('details');
+menu.className = 'group-menu';
+menu.innerHTML = '<summary aria-label="Show or hide report groups" title="Show or hide report groups">•••</summary><div><strong>Visible tabs</strong></div>';
+const options = menu.querySelector('div');
+const context = document.createElement('div');
+context.className = 'group-context';
+context.popover = 'auto';
+context.innerHTML = '<button type="button">Hide tab</button>';
+document.body.append(context);
+const hide = context.querySelector('button');
+const preferenceKey = name => 'signal-reviewer:visible:' + name;
+const overrides = new Map();
+
+function visibleGroup(name) {
+  if (overrides.has(name)) return overrides.get(name);
+  try {
+    const value = localStorage.getItem(preferenceKey(name));
+    if (value !== null) return value === 'true';
+  } catch { /* Storage may be disabled. */ }
+  return /(^|\s\/\s)crypto(?:\s|$)/i.test(name);
+}
+
+function selectVisibleGroup() {
+  const visible = Object.keys(groups).filter(visibleGroup);
+  if (!visible.includes(group)) group = visible.find(name => groups[name].length) || visible[0];
+}
+
+function setVisible(name, visible) {
+  overrides.set(name, visible);
+  try { localStorage.setItem(preferenceKey(name), String(visible)); } catch { /* In-memory only. */ }
+  selectVisibleGroup();
+  render();
+}
+
+function openHideMenu(event, button, name) {
+  event.preventDefault();
+  menu.open = false;
+  const rect = button.getBoundingClientRect();
+  context.showPopover();
+  context.style.left = Math.max(4, Math.min(event.clientX || rect.left, innerWidth - context.offsetWidth - 4)) + 'px';
+  context.style.top = Math.max(4, Math.min(event.clientY || rect.bottom, innerHeight - context.offsetHeight - 4)) + 'px';
+  hide.onclick = () => {
+    context.hidePopover();
+    setVisible(name, false);
+    (tabs.querySelector('[aria-pressed=true]') || menu.querySelector('summary')).focus();
+  };
+  hide.focus();
+}
+
+function buildGroupTabs() {
+  const names = Object.keys(groups);
+  const current = [...tabs.querySelectorAll('.report-group')];
+  if (current.length === names.length && names.every((name, i) => current[i].textContent === name)) return;
+  context.hidePopover();
+  tabs.replaceChildren();
+  options.replaceChildren(options.querySelector('strong'));
+  for (const name of names) {
+    const button = addButton(tabs, name, () => { group = name; });
+    button.className = 'report-group';
+    button.oncontextmenu = event => openHideMenu(event, button, name);
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.onchange = () => setVisible(name, box.checked);
+    label.append(box, name);
+    options.append(label);
+  }
+  tabs.append(menu);
+}
+
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.open) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+window.addEventListener('blur', () => context.hidePopover());
+
 function render() {
-  for (const button of tabs.children) button.setAttribute('aria-pressed', button.textContent === group);
+  const boxes = options.querySelectorAll('input');
+  tabs.querySelectorAll('.report-group').forEach((button, i) => {
+    button.hidden = !visibleGroup(button.textContent);
+    boxes[i].checked = !button.hidden;
+    button.setAttribute('aria-pressed', button.textContent === group);
+  });
+  views.hidden = group === undefined;
+  if (group === undefined) {
+    results.textContent = 'All groups are hidden. Choose ••• to show a tab.';
+    return;
+  }
   const rows = groups[group];
   for (const [index, button] of [...views.children].entries()) {
     const completed = index === 1;
@@ -92,15 +185,12 @@ function addButton(parent, label, select) {
   button.textContent = label;
   button.onclick = () => { select(); render(); };
   parent.append(button);
+  return button;
 }
 function display(data, asOf) {
   groups = data;
-  if (!Object.hasOwn(groups, group)) {
-    group = Object.keys(groups).find(name => groups[name].length) || Object.keys(groups)[0];
-    historyView = false;
-  }
-  tabs.replaceChildren();
-  for (const name of Object.keys(groups)) addButton(tabs, name, () => { group = name; });
+  selectVisibleGroup();
+  buildGroupTabs();
   render();
   if (!document.querySelector('#samples')) return;
   document.querySelector('.badge').textContent = asOf ? 'Read-only · Snapshot' : 'Read-only · Sample data';
