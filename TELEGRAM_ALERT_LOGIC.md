@@ -1,5 +1,16 @@
 # Telegram alert logic — canonical reference
 
+## Optional report gateway — reviewed 2026-12-15
+
+The signing secret is installed on the family-periodic-reports Worker. Direct
+access from the scanner currently resolves to an ISP block page. Consolidation
+remains disabled pending successful live download verification. Proposed fallback
+in cloud/report-gateway uses a separate Pages project at family-periodic-reports.pages.dev
+with a DOWNLOADS service binding to the existing Worker. Only enable
+REPORT_PAGES_GATEWAY=true in report_channels.py deployments after confirming
+the project hostname. All downloads and uploads still require the original Worker
+signature. Pages holds no signing key or R2 binding. Delivery rules are unchanged.
+
 ## Periodic digest delivery — last reviewed 2026-12-13
 
 Linux modules installed with digest delivery disabled pending signed download verification. Private bucket and Worker provisioned December 13. This section supersedes attachment delivery

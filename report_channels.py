@@ -10,7 +10,9 @@ import ssl
 import time
 import urllib.request
 
-ORIGIN = 'https://family-periodic-reports.idodidodi.workers.dev'
+ORIGIN = ('https://family-periodic-reports.pages.dev'
+          if os.getenv('REPORT_PAGES_GATEWAY') == 'true'
+          else 'https://family-periodic-reports.idodidodi.workers.dev')
 REPORT_AGENT = 'FamilyTradingBot/1.0.6'
 SENDER = 'idoayal449@gmail.com'
 RECIPIENTS = ('idodidodi@gmail.com', 'moayal@gmail.com')
