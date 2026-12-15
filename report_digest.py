@@ -58,7 +58,7 @@ def render(runs, urls, pending, has_txt):
     heading = f'{frames} stock reports | {date}'
     lines = [f'📊 <b>{heading}</b>']
     # Temporary onboarding lines. Comment these out on January 12, 2027.
-    lines.append('💡 Tap a report to download its PDF.')
+    lines.append('💡 Tap a report to view it online or download the original PDF.')
     if has_txt: lines.append('📧 TradingView TXT files are sent by email.')
     plain = [heading]
     if pending:
@@ -123,12 +123,31 @@ def dispatch(store, row, now):
         return
     pdfs = {n:bytes(data) for n,data,_ in docs if n.endswith('.pdf') and not n.endswith('-no-matches.pdf')}
     txt = [(n,bytes(data)) for n,data,s in docs if s and n.endswith('.txt') and bytes(data).strip()]
-    urls = {n:channels.link(n,data,created) for n,data in pdfs.items()}
+    pdf_urls = {n:channels.link(n,data,created) for n,data in pdfs.items()}
+    # Persist the exact page bytes before external effects so retries across a
+    # software upgrade keep the same content-addressed URL and PDF expiry.
+    pages = {n[:-5]+'.pdf':bytes(b) for n,b,_ in docs if n.endswith('.html')}
+    if not published and not pages:
+        from stock_report_html import pages as build_pages
+        pages = build_pages(runs,pdf_urls,created)
+        with store.connect() as db:
+            for pdf_name,data in pages.items():
+                filename = pdf_name[:-4]+'.html'
+                db.execute("""INSERT INTO stock_report_documents(id,run_id,filename,strategy,caption,content)
+                    SELECT run_id||':'||%s,run_id,%s,strategy,caption,%s FROM stock_report_documents
+                    WHERE run_id=ANY(%s) AND filename=%s""",(filename,filename,data,keys,pdf_name))
+    if pages and pages.keys()!=pdfs.keys():
+        raise ValueError('Incomplete HTML batch')
+    # Existing, already-published PDF-only batches keep their original links.
+    urls = {n:channels.link(n[:-4]+'.html',data,created) for n,data in pages.items()} or pdf_urls
     if not published:
         for name,data in pdfs.items():
             if not allowed(store):
                 return
-            channels.publish(name,data,urls[name])
+            channels.publish(name,data,pdf_urls[name])
+            if not allowed(store):
+                return
+            channels.publish(name[:-4]+'.html',pages[name],urls[name])
         with store.connect() as db:
             db.execute('UPDATE report_digests SET published=true WHERE id=%s',(batch,))
     body, subject, plain = render(runs,urls,pending,bool(txt))

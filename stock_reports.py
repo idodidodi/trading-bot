@@ -166,6 +166,17 @@ def expected_close(p):
     return int(stock_close(previous_session(last)).timestamp()*1000)
 
 
+def coverage_issues(run):
+    issues=[i for i in run['coverage'] if i.get('reason')]
+    # Short histories above minimum remain valid but disclose their limited warm-up.
+    issues += [i | dict(reason=f'Limited history: {i["candles"]} of 250 recommended candles')
+               for i in run['coverage'] if not i.get('reason') and i.get('limited_history')]
+    for ticker, meta in run['membership']['members'].items():
+        if meta['name']=='Unavailable' or meta['sector']=='Unavailable':
+            issues.append(dict(ticker=ticker,reason='Company name or sector metadata unavailable'))
+    return issues
+
+
 def artifacts(run):
     from stock_report_pdf import render, LABELS
     docs=[]; empty=[]
@@ -187,13 +198,7 @@ def artifacts(run):
     if empty:
         docs.append(dict(filename=f'{prefix}-no-matches.pdf',strategy=None,caption=f'{label} {run["frame"]} | No matches in evaluated stocks'+qualifier,
                          content=render(run,empty=empty),tickers=[]))
-    issues=[i for i in run['coverage'] if i.get('reason')]
-    # Short histories above minimum remain valid but disclose their limited warm-up.
-    issues += [i | dict(reason=f'Limited history: {i["candles"]} of 250 recommended candles')
-               for i in run['coverage'] if not i.get('reason') and i.get('limited_history')]
-    for ticker, meta in run['membership']['members'].items():
-        if meta['name']=='Unavailable' or meta['sector']=='Unavailable':
-            issues.append(dict(ticker=ticker,reason='Company name or sector metadata unavailable'))
+    issues=coverage_issues(run)
     if issues:
         docs.append(dict(filename=f'{prefix}-coverage.pdf',strategy=None,caption=f'{label} {run["frame"]} | Coverage notes'+qualifier,
                          content=render(run,issues=issues),tickers=sorted({i["ticker"] for i in issues})))

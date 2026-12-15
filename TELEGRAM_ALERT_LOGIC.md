@@ -1,5 +1,41 @@
 # Telegram alert logic — canonical reference
 
+## Periodic HTML reports and market data — last reviewed 2026-12-15
+
+The dedicated Pages gateway and PDF digest were activated at 6c5d645.
+The HTML release below supersedes the earlier PDF-first delivery description.
+It is documented before deployment. The delivery schedule, consolidation window,
+recipients, signal criteria, deduplication, coverage logic and Gmail TXT attachments
+remain unchanged. This applies to every linked daily, weekly and monthly report
+including provisional, S&P 500, Custom Stocks and coverage notes. Zero matches
+remain unlinked, with no empty email. Earlier issued PDF links remain valid until
+their own expiry. Historical messages and completed runs are not rewritten.
+
+report_digest.dispatch builds the original PDF links, renders stock_report_html.pages
+from the same frozen rows and stock_reports.coverage_issues, and saves HTML bytes
+in stock_report_documents before upload. Both types are published and checked before
+notification. Telegram and the email body link to the searchable HTML. Each HTML
+page includes its original PDF link. Existing published batches without saved pages
+retain PDF URLs on retry. The email attachment selection still requires a nonempty
+strategy TXT. The two onboarding lines remain in report_digest.render until the
+January 12 task comments them out. The separate all-markets example is not a
+scheduled scan.
+
+report_channels signs the file type, name, digest and expiry as part of the
+request path and timestamp. The private R2 Worker in cloud/report-downloads
+serves HTML inline with a restrictive content policy, and PDFs as attachments.
+All share the existing 30-day bearer-link expiry and 90-day object retention.
+The Pages gateway forwards requests and holds no signing key.
+
+stock_report_data.market_caps preserves validated FMP data and queries TradingView
+for remaining US listings in batches of up to 250. Accept only unambiguous matches
+on supported US exchanges with USD trading and fundamental currency. Positive fund
+assets are labeled AUM when capitalization is absent. Never substitute AUM for
+company capitalization. Supplementary quotes are latest available at retrieval,
+not historical candle values. If unavailable or invalid, show missing metadata
+without excluding a signal. stock_report_pdf and stock_report_html share the
+snapshot. The supplementary screener endpoint may change or be unavailable.
+
 ## Optional report gateway — reviewed 2026-12-15
 
 The signing secret is installed on the family-periodic-reports Worker. Direct

@@ -55,6 +55,8 @@ def render(run, strategy=None, direction=None, rows=(), empty=(), issues=()):
             note += ' Retrieved: '+retrieved+'.'
         if dates:
             note += ' Provider date(s): '+', '.join(dates)+'.'
+        if any(v.get('aum') for v in values.values()):
+            note += ' AUM denotes fund assets where market cap is unavailable.'
         story.append(Paragraph(escape(note), small))
     if run['membership'].get('fallback'):
         story.append(Paragraph('Membership refresh unavailable; using saved membership dated '+escape(run['membership']['as_of'])+'.', small))
@@ -94,7 +96,8 @@ def render(run, strategy=None, direction=None, rows=(), empty=(), issues=()):
                  'Subsector' if run.get('report_group') else 'Sector','Market cap (USD)']]
         caps = run.get('market_caps', {}).get('values', {})
         data += [[r['ticker'],r['name'],f'{r["open"]:,.2f}',f'{r["close"]:,.2f}',r['sector'],
-                  market_cap(caps.get(r['ticker'], {}).get('usd'))] for r in sorted(items,key=lambda r:r['ticker'])]
+                  ('AUM ' + market_cap(caps[r['ticker']]['aum']) if caps.get(r['ticker'], {}).get('aum')
+                   else market_cap(caps.get(r['ticker'], {}).get('usd')))] for r in sorted(items,key=lambda r:r['ticker'])]
         # A keepWithNext caption before a long table can create a near-empty
         # first page. Make it a repeating spanned row for split tables instead.
         t = table(data, [55,235,85,95,197,110], (2,3,5), candle if len(data)>10 else None)

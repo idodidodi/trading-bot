@@ -125,7 +125,7 @@ def fetch_preclose(symbols, run):
     return histories
 
 
-def market_caps(symbols):
+def _fmp_caps(symbols):
     """Best-effort USD metadata for PDFs only; never a signal eligibility filter."""
     import math
     import os
@@ -155,4 +155,54 @@ def market_caps(symbols):
             except (TypeError, ValueError):
                 provider_date = None
             snapshot['values'][aliases[row['symbol']]] = dict(usd=value, as_of=provider_date)
+    return snapshot
+
+def _additional_caps(symbols):
+    """Supplement incomplete FMP plans with exact, US-listed USD observations."""
+    import math
+    if not symbols:
+        return {}
+    query = dict(markets=['america'], columns=['name','market_cap_basic','currency','type',
+                 'fundamental_currency_code','aum'], range=[0,1000],
+                 filter=[dict(left='name', operation='in_range', right=sorted(symbols)),
+                         dict(left='exchange', operation='in_range',
+                              right=['NYSE','NASDAQ','AMEX','BATS','CBOE'])])
+    request = urllib.request.Request('https://scanner.tradingview.com/america/scan',
+        json.dumps(query).encode(), headers={'Content-Type':'application/json',
+                                           'User-Agent':'FamilyTradingBot/1.0'})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        rows = json.load(response)['data']
+    result = {}
+    ambiguous = set()
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get('d'),list) or len(row['d']) != 6:
+            continue
+        symbol, cap, currency, kind, fundamental, aum = row['d']
+        if (not isinstance(symbol,str) or symbol not in symbols or currency != 'USD'
+                or fundamental != 'USD' or kind not in ('stock','dr','fund')
+                or row.get('s') not in {exchange+':'+symbol for exchange in query['filter'][1]['right']}):
+            continue
+        field = 'aum' if kind == 'fund' and cap is None else 'usd'
+        value = aum if field == 'aum' else cap
+        if type(value) not in (int,float) or not math.isfinite(value) or value <= 0:
+            continue
+        if symbol in result:
+            ambiguous.add(symbol)
+        result[symbol] = {field:value, 'source':'TradingView', 'as_of':None}
+    return {s:v for s,v in result.items() if s not in ambiguous}
+
+
+def market_caps(symbols):
+    """One snapshot for both formats. Never let missing metadata suppress a signal."""
+    symbols = set(symbols)
+    snapshot = _fmp_caps(symbols)
+    missing = sorted(symbols.difference(snapshot['values']))
+    for offset in range(0,len(missing),250):
+        try:
+            extra = _additional_caps(set(missing[offset:offset+250]))
+        except (OSError, ValueError, KeyError, TypeError, OverflowError):
+            continue
+        if extra:
+            snapshot['values'].update(extra)
+            snapshot['source'] = 'FMP and TradingView' if len(missing)<len(symbols) else 'TradingView'
     return snapshot

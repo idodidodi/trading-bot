@@ -20,7 +20,7 @@ RECIPIENTS = ('idodidodi@gmail.com', 'moayal@gmail.com')
 
 def signed(name, data, method, expiry):
     secret = os.environ['REPORT_SIGNING_KEY'].encode()
-    if len(secret) < 32 or not re.fullmatch(r'[a-z0-9-]+\.pdf', name):
+    if len(secret) < 32 or not re.fullmatch(r'[a-z0-9-]+\.(?:pdf|html)', name):
         raise ValueError('Invalid report signing configuration')
     path = '/' + hashlib.sha256(data).hexdigest() + '/' + name
     signature = hmac.new(secret, f'{method}\n{path}\n{expiry}'.encode(), 'sha256').hexdigest()
@@ -36,7 +36,7 @@ def publish(name, data, url):
     # The Worker checks the SHA-256 in the object key against the received bytes.
     target, signature = signed(name, data, 'PUT', int(time.time()) + 300)
     req = urllib.request.Request(target, data, method='PUT', headers={
-        'User-Agent':REPORT_AGENT, 'Content-Type':'application/pdf', 'X-Report-Signature':signature})
+        'User-Agent':REPORT_AGENT, 'Content-Type':('text/html' if name.endswith('.html') else 'application/pdf'), 'X-Report-Signature':signature})
     with urllib.request.urlopen(req, timeout=15) as response:
         if response.status != 204:
             raise ValueError('Report upload failed')

@@ -46,3 +46,26 @@ print(json.dumps([c.link(name,data,time.time()),c.signed(name,data,'PUT',int(tim
   assert.equal(response.status,204)
   assert.equal(await (await worker.fetch(new Request(read),env)).text(),'%PDF-example')
 })
+
+test('signed HTML is inline and the signature cannot be reused for PDF',async()=>{
+  const key='test-secret'.repeat(4), html='<!doctype html><title>Daily report</title>'
+  const path='/'+createHash('sha256').update(html).digest('hex')+'/sp500-daily.html'
+  const exp=Math.floor(Date.now()/1000)+120
+  const sign=method=>createHmac('sha256',key).update([method,path,exp].join('\n')).digest('hex')
+  const url='https://example.org'+path+'?e='+exp
+  let saved
+  const env={REPORT_SIGNING_KEY:key,REPORTS:{
+    put:async(k,b)=>{saved=await new Response(b).text()},
+    get:async()=>({body:saved,size:saved.length})}}
+  const put=mime=>worker.fetch(new Request(url,{method:'PUT',body:html,
+    headers:{'Content-Type':mime,'X-Report-Signature':sign('PUT')}}),env)
+  assert.equal((await put('application/pdf')).status,404)
+  assert.equal((await put('text/html')).status,204)
+  const link=url+'&s='+sign('GET')
+  const response=await worker.fetch(new Request(link),env)
+  assert.equal(response.headers.get('Content-Disposition'),'inline')
+  assert.match(response.headers.get('Content-Type'),/^text\/html/)
+  assert.equal(response.headers.get('Referrer-Policy'),'no-referrer')
+  assert.equal(await response.text(),html)
+  assert.equal((await worker.fetch(new Request(link.replace('.html','.pdf')),env)).status,404)
+})

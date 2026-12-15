@@ -35,7 +35,14 @@ class DigestTests(PostgresTestCase):
         self.assertIn('Custom Stocks',body)
         self.assertIn('Bearish (0)',body)
         self.assertEqual(body.count('<a href='),5)
-        self.assertEqual(self.upload.call_count,5)
+        self.assertEqual(self.upload.call_count,10)
+        self.assertEqual(body.count('.html?'),5)
+        self.assertIn('.html?',self.email.call_args.args[2])
+        for call in self.upload.call_args_list:
+            name,data,url=call.args
+            if name.endswith('.html'):
+                self.assertIn(b'Original PDF',data)
+                self.assertIn((name[:-5]+'.pdf?').encode(),data)
         files=self.email.call_args.args[-2]
         self.assertEqual(len(files),5)
         self.assertTrue(all(n.endswith('.txt') and d==b'NASDAQ:AAPL\n' for n,d in files))
@@ -45,7 +52,7 @@ class DigestTests(PostgresTestCase):
         digest.flush(self.store,self.start+602)
         self.assertEqual(self.email.call_count,2)
         self.assertEqual(self.telegram.call_count,1)
-        self.assertEqual(self.upload.call_count,5)
+        self.assertEqual(self.upload.call_count,10)
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM stock_report_runs WHERE state='sent'").fetchone()[0],2)
 

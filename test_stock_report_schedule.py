@@ -137,7 +137,8 @@ class ScheduleTests(unittest.TestCase):
 
 
 class DataTests(unittest.TestCase):
-    def test_market_cap_validation_mapping_and_failures(self):
+    @patch('stock_report_data._additional_caps',return_value={})
+    def test_market_cap_validation_mapping_and_failures(self, supplemental):
         from stock_report_data import market_caps
         rows=[dict(symbol='BRK-B',marketCap=1.2e12,date='2026-11-23'),
               dict(symbol='AAPL',marketCap=float('nan')),dict(symbol='BAD',marketCap=1),
