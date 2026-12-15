@@ -1,0 +1,106 @@
+{
+  "alert_followups.py": {
+    "before": "a0af96bc928f6b8629b2935191acfec42b4e373dd690ed354af6509cf49556fb",
+    "after": "aec156cf4ef407dd12d851f77021cf91b23d7ed6cf6f65ffdb2804d166ba9e4f"
+  },
+  "alpaca_feed.py": {
+    "before": "93724ce293f5a8eef7baf079f8b54a4597d7fe4184555283f11cea1bee0f5827",
+    "after": "1522af36829f82b25faee3d1c57c74738ee39f549a7d0fd88049a62db2b04f0e"
+  },
+  "backtest.py": {
+    "before": "ecd20688e4017b3ce295b2ba1e0056b2061f041e876d34209a46ac5157617a03",
+    "after": "48413894837c91fb4813af2c0b24524925e1bb6cfb3fd960e9013b54b344c8ac"
+  },
+  "candle_strategy.py": {
+    "before": "68419141b7c514d65d178f4ff2d564c6e7f1030495facf5873d4a773cc4d653a",
+    "after": "7dcf67b8f82a22c90b6fa5fb94000e9baa8e9251e9a531b266c92fb8f7974c8b"
+  },
+  "colmex_feed.py": {
+    "before": "59971017854fb35d165fc58d34df008f03299267d9c4ef69a6dac820906dbe1a",
+    "after": "5f809b5ae3ce6296a92f7b324e244ed1a5952d0cb980842e5e9527461bf33656"
+  },
+  "csv_backtests.py": {
+    "before": "66e5f6e06bca825a3dd11ac7edfb7b8e869758ac8ff293ad8ab7644e41112e5c",
+    "after": "f2d5460ebc14dd8e660cd07a5adc23f80d5a59b96cd60acef1fac5096bdad035"
+  },
+  "fmp_feed.py": {
+    "before": "d53cb65de87d5357cea01bbd21298aa2940fb4df81b08513d2db2e225fa2e23d",
+    "after": "181af97c36b896b75050ad767bf9eb6a42aa8f248816dc57c5859352a2fd3d90"
+  },
+  "kraken_feed.py": {
+    "before": "7f89ae3a8a646c370405bee0cb9b559cd40a61f43be4c735b17d41402050d1ff",
+    "after": "d5ec046d3b40641dc5b048aa5fd5aa3ae9dab9606ef49c6bc901aac312a54a21"
+  },
+  "kraken_futures.py": {
+    "before": "949d261f2b19142f826568bdd10001ddc44cdb4f9a36f7bfd570066f81d8dbc4",
+    "after": "ec58936e82f49b2b5d83eb19fdf5aaa4eec8c1b5aaa1a467a13af4a844ee4317"
+  },
+  "momentum.py": {
+    "before": "64694598396c2281d4922927d0aec36fd1aa83fc2fa81e3fe7cdbbf6a88f28b2",
+    "after": "3dac289b3f6ff0ec6d7748c73b1276ce97fdb2bd5232c4a2d63191e8aac80025"
+  },
+  "named_candles.py": {
+    "before": "68d90d8ef82df7b90de9750fb8bad4ebf3b4aa0fb079e05ba73dfdd11d70c1da",
+    "after": "b4b5a6ada7e251f349aa6638f6ffd3de44b07b98cb3da05f6617a397d271e9ee"
+  },
+  "oanda_feed.py": {
+    "before": "c11e5dd5fdcd8c6229bf35d733f1d5b84baec4bc1cf4ff1fbf976595f9c7c576",
+    "after": "f2fadf18497bb67265a375e143ce966c18912d040e782ac2c0ac70d87775cde2"
+  },
+  "platform_app.py": {
+    "before": "d43ea892d446b5b8781291ca31d7ff0ea2655d5b46987f685dcffabedf0896b5",
+    "after": "771c8987790efbf1b2a7360320452a9a9abeae4da8c8a42426ea100c38c6e9d3"
+  },
+  "portfolio_extended.py": {
+    "before": "746fd749df135fadddebd821fcb6454d5f3fdab1953e30054a34a2c57243406a",
+    "after": "799539b1d8cbc282800712602822970c948821b99c9d5f2c045d7c8dddc997b6"
+  },
+  "rsi_pb.py": {
+    "before": "8bc30da73f9f6559651c23902dada25a66742aef9535fec193437aa027bc6e42",
+    "after": "e64a8e85fae91b4567b9220a957cef927a27838a5b4c201ba5b37f19708df171"
+  },
+  "scanner.py": {
+    "before": "183ceb5092145471d2fb77abf162ab0c243e3cb72ef9200b1f5b629f2aca113c",
+    "after": "081559fd05462a1c7c00cf15d992be4ce3df8af51cb8023f4fed2e91fcac0389"
+  },
+  "stock_report_data.py": {
+    "before": "d20128772e80f2a7eac86759eaa40f57b5c4f996697593a77136fd9e191db179",
+    "after": "0abd22133217bed1c37ebdbb8cd5a2a842b6fcfcede73dbf572d19a2b3e82ea3"
+  },
+  "stock_reports.py": {
+    "before": "64b28f09372ddbeb814a174592d93163aa706b39a018d8409d11e5f07b7378b6",
+    "after": "cbfe77c6ca2307c489800dc76405f52dfff6670ea68ef9498165931b30ef55e3"
+  },
+  "stock_rsi_data.py": {
+    "before": "3cba86f08d54ed3269ac1fc0586d3d646d607b5afebdc74e40f4299946d655dc",
+    "after": "d09946b56e84c4cce86fc7d1d7ad80b2328606bbae2759fb464aee1046a1c8cb"
+  },
+  "stock_rsi_runtime.py": {
+    "before": "6736a0884b7b2bce140b99e4639a9d4bbce9e443ca92963ef96480701efb98a5",
+    "after": "813773cf9fe350e17d198966e9d1cadd4c800981e325878c36f915a5074db652"
+  },
+  "stock_rth.py": {
+    "before": "761bc83c089f1c1c05213953e162e5dbdd5036edf2572b946fec814569133846",
+    "after": "a376921befa1509919e3373735610f00ad9310a0067d7ef83b50332dbb07de01"
+  },
+  "tiingo_feed.py": {
+    "before": "5b6ba91c7c2399bfb844bcfd61abb7ddc085f798a84870fcf29764518780c06c",
+    "after": "70dbe2af8da75fd1ea22c2b336ad9a6c841797afd4e598ce9d09d2c216c496c8"
+  },
+  "velotrade_feed.py": {
+    "before": "961afeb1e47bb1a1d5ea3538f3038e8a575a5c45719c17d4e747316290d2ae46",
+    "after": "20d5d14530335d798d9945600ac9de067f02d3954c929446a3c7bf4ec8a2837b"
+  },
+  "yahoo_feed.py": {
+    "before": "2531e1b9eeb162f1432b3ca24bffd4b266b79458853e652f6d1c91c5f2b35248",
+    "after": "b4b77c2f751717f2789e1ba1906428b8ac72700a69cbfc868036919ea918a965"
+  },
+  "signal_volume.py": {
+    "before": null,
+    "after": "c79460ca4adabf9d481279fdaf3ead0ad7c08c0c45d2a2027e89b2676e5e6590"
+  },
+  "volume_backfill.py": {
+    "before": null,
+    "after": "9de31f0d2e61fdb20ae5a1ef0d4f0471be1d063d68659fd2fd75dd8214bdb63f"
+  }
+}

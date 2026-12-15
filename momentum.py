@@ -1,4 +1,6 @@
 """Closed daily-candle momentum candidates and conservative next-open simulation."""
+import signal_volume
+
 from postgres_store import RETRYABLE, DatabaseError
 import hashlib
 import json
@@ -61,6 +63,7 @@ def candidate(bars, symbol, market, index=None, indicators=None):
         if direction*(bars[i-2].close-level)>0:continue
         return dict(strategy='momentum',version=VERSION,symbol=symbol,market=market,timeframe='daily',
                     direction='buy' if direction==1 else 'sell',confirmed_at=b.end,
+                    volume_info=signal_volume.snapshot({'confirmed_at': b.end}, bars, breakout=True),
                     price2=b.close,atr=a,breakout_level=level,roc_pct=roc,
                     efficiency=efficiency,extension_atr=extension,
                     score=round(abs(roc)/(a/b.close*100)*efficiency,6),rules=dict(RULES),

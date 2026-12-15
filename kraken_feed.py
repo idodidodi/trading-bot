@@ -1,4 +1,6 @@
 """Public Kraken spot candles; exact pairs, native intervals, no credentials."""
+import signal_volume
+
 import json
 import math
 import re
@@ -78,11 +80,9 @@ def fetch_kraken(asset, timeframe):
     volumes = {}
     for row in rows[:-1]:
         start = int(row[0]) * 1000
-        candles.append(Candle(start, start + duration, *(float(v) for v in row[1:5])))
-        try:
-            volume=float(row[6])
-            if math.isfinite(volume) and volume>=0:volumes[start]=volume
-        except (IndexError,TypeError,ValueError):pass
+        candles.append(signal_volume.bar(start, start + duration, *(float(v) for v in row[1:5]), volume=signal_volume.indexed(row, 6), kind='base', source='kraken:spot'))
+        if candles[-1].volume is not None:
+            volumes[start] = candles[-1].volume
     bars = ProviderCandles(candles, ['Kraken spot feed; final uncommitted candle excluded'])
     bars.volumes = volumes
     bars.next_close_at = int(rows[-1][0]) * 1000 + duration if rows else None

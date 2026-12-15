@@ -1,4 +1,6 @@
 """RSI candle-close divergence followed by exactly one opposite shape-only pinbar."""
+import signal_volume
+
 from dataclasses import asdict
 from datetime import datetime, timedelta, time, timezone
 import hashlib
@@ -156,6 +158,7 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
             if setup['pivot_closed_at'] < (selection_start or 0):
                 continue
             if setup['pivot_closed_at'] > cutoff or (not state and setup['pivot_closed_at']==cutoff):
+                setup['_volume_setup'] = signal_volume.snapshot(setup, candles)
                 setup.update(asset_config={k:v for k,v in asset.items() if k!='_rsi_pb_sessions'},market=asset.get('market') or 'unknown')
                 key = identity(feed,timeframe,setup)
                 db.execute('INSERT INTO rsi_pb_pending VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING',(key,feed,timeframe,json.dumps(setup)))
@@ -166,6 +169,7 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
             if bar is None:
                 missing |= candles[-1].start > expected
                 continue
+            frozen = setup.pop('_volume_setup', None)
             signal = qualify(setup,bar)
             if signal:
                 signal.pop('asset_config',None)
@@ -173,6 +177,9 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                 inserted = db.execute('INSERT INTO rsi_pb_signals VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',(key,bar.end,json.dumps(signal))).rowcount
                 new += inserted
                 if inserted:
+                    signal_volume.save(db, 'rsi_pb_signals', key, signal,
+                                       signal_volume.snapshot(signal, candles, frozen=frozen),
+                                       origin='catchup' if catchup else 'observed')
                     from signal_service import publish
                     publish(db, STRATEGY, signal, origin='replay' if catchup else 'live')
                 if inserted and not catchup:

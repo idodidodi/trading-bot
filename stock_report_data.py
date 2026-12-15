@@ -1,4 +1,6 @@
 """Membership metadata and sufficiently deep native candles for stock reports."""
+import signal_volume
+
 from datetime import datetime, timezone
 import html
 import json
@@ -75,8 +77,8 @@ def fetch_batch(symbols, frame, cutoff, history_bars, feed, *, start_ms=None):
                     if dt.tzinfo is None:
                         raise ValueError('Provider timestamp has no timezone')
                     end = dt+timedelta(minutes=1) if frame == '1min' else stock_candle_end(dt, frame)
-                    histories[symbol].append(Candle(int(dt.timestamp()*1000), int(end.timestamp()*1000),
-                                                   *(float(row[k]) for k in ('o', 'h', 'l', 'c'))))
+                    histories[symbol].append(signal_volume.bar(int(dt.timestamp()*1000), int(end.timestamp()*1000),
+                                                   *(float(row[k]) for k in ('o', 'h', 'l', 'c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
             except (KeyError,TypeError,ValueError,OverflowError,AttributeError):
                 raise ValueError('Invalid provider candle data') from None
         token = response.get('next_page_token')
@@ -119,8 +121,8 @@ def fetch_preclose(symbols, run):
         if dates != required or not today or today[-1].end < cutoff-5*60_000:
             continue
         pieces = past+today
-        partial = Candle(start, cutoff, pieces[0].open, max(b.high for b in pieces),
-                         min(b.low for b in pieces), pieces[-1].close)
+        partial = signal_volume.bar(start, cutoff, pieces[0].open, max(b.high for b in pieces),
+                         min(b.low for b in pieces), pieces[-1].close, **signal_volume.aggregate(pieces))
         histories[symbol] = check_candles([b for b in histories[symbol] if b.end < start]+[partial], cutoff)
     return histories
 

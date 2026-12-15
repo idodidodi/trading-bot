@@ -1,4 +1,6 @@
 """User-supplied OHLC replay over the file's own closed-candle date range."""
+import signal_volume
+
 import csv
 from bisect import bisect_left
 from datetime import datetime, timezone
@@ -42,7 +44,7 @@ def parse(text, timeframe, now):
             if len(candles)>=MAX_ROWS:raise ValueError('CSV exceeds 20,000 candles')
             start=parse_time(row[key].strip())
             end=parse_time(row['closed_at'].strip()) if row.get('closed_at') else int(interval_end(datetime.fromtimestamp(start/1000,timezone.utc),timeframe).timestamp()*1000)
-            candles.append(Candle(start,end,*(float(row[k]) for k in ('open','high','low','close'))))
+            candles.append(signal_volume.bar(start,end,*(float(row[k]) for k in ('open','high','low','close')), volume=row.get('volume', row.get('Volume')), source='csv'))
     except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError('Malformed CSV row') from exc
     if not candles:raise ValueError('CSV has no candles')
@@ -74,6 +76,7 @@ def run(body, now=None):
         following=bars[bisect_left(starts,signal['confirmed_at']):bisect_left(starts,signal['confirmed_at'])+10]
         d=1 if signal['direction']=='bullish' else -1
         close=signal.get('close',signal.get('price2'))
+        signal['volume_info'] = signal_volume.snapshot(signal, bars)
         signal['forward']={}
         for horizon in (5,10):
             window=following[:horizon]

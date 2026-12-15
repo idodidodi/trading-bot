@@ -1,4 +1,6 @@
 """Shared persistence for independently versioned closed-candle strategies."""
+import signal_volume
+
 from postgres_store import RETRYABLE, DatabaseError
 import hashlib
 import json
@@ -47,6 +49,9 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                                   (key,signal['confirmed_at'],json.dumps(signal))).rowcount
             new += inserted
             if inserted:
+                signal_volume.save(db, engine.TABLE_PREFIX + '_signals', key, signal,
+                                   signal_volume.snapshot(signal, candles),
+                                   origin='catchup' if catchup else 'observed')
                 from signal_service import publish
                 publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
             if inserted and not catchup:

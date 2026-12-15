@@ -3,6 +3,8 @@
 Daily rows carry a session date, not a timestamp. Conservatively close them at
 midnight UTC after that date; never manufacture intraday bars from quotes.
 """
+import signal_volume
+
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
@@ -84,8 +86,8 @@ def candles_from_rows(rows, symbol, timeframe, cutoff):
                 raise ValueError('FMP returned a different index symbol')
             day = date.fromisoformat(row['date'])
             start = datetime.combine(day, datetime.min.time(), timezone.utc)
-            bars.append(Candle(int(start.timestamp()*1000), int((start+timedelta(days=1)).timestamp()*1000),
-                               *(float(row[k]) for k in ('open', 'high', 'low', 'close'))))
+            bars.append(signal_volume.bar(int(start.timestamp()*1000), int((start+timedelta(days=1)).timestamp()*1000),
+                               *(float(row[k]) for k in ('open', 'high', 'low', 'close')), volume=row.get('volume'), source='fmp'))
     except (KeyError, TypeError, OverflowError):
         raise ValueError('FMP returned malformed OHLC candles') from None
     closed = check_candles(bars, cutoff)
@@ -101,8 +103,8 @@ def candles_from_rows(rows, symbol, timeframe, cutoff):
             # Drop a truncated leading period and all still-open periods.
             if closed[0].start > int(start.timestamp()*1000) or end > cutoff:
                 continue
-            result.append(Candle(int(start.timestamp()*1000), end, members[0].open,
-                                 max(c.high for c in members), min(c.low for c in members), members[-1].close))
+            result.append(signal_volume.bar(int(start.timestamp()*1000), end, members[0].open,
+                                 max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
         closed = result
     return ProviderCandles(closed, ['FMP cash-index OHLC; session dates with conservative UTC calendar-day closes; '
                                     + ('native daily data' if timeframe == 'daily' else 'complete calendar periods aggregated from daily OHLC')])

@@ -1,4 +1,6 @@
 """Replay historical CSV or Alpaca equity candles; never enqueue live alerts or send Telegram."""
+import signal_volume
+
 from postgres_store import RETRYABLE, DatabaseError
 import json
 import os
@@ -21,9 +23,10 @@ def replay(candles, rules, symbol, timeframe, *, provisional=False, start=START,
     from finding_followup import both
     from finding_feedback import finding_id
     followups = {finding_id('backtest', s): both(s, bars) for s in signals}
+    volumes = {finding_id('backtest', s): signal_volume.snapshot(s, bars) for s in signals}
     warmup = sum(c.end <= start for c in bars)
     complete = bool(bars and warmup >= minimum_history(rules) and bars[-1].end >= end - {'5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '4h': 14400000, 'daily': 86400000, 'weekly': 604800000, 'monthly': 2678400000}[timeframe])
-    return dict(rules=rules, status='replayed' if complete else 'partial history', candles=len(bars), warmup_candles=warmup, signals=signals, followups=followups,
+    return dict(rules=rules, status='replayed' if complete else 'partial history', candles=len(bars), warmup_candles=warmup, volume_by_finding=volumes, signals=signals, followups=followups,
                 note='Calendar range checked; trading-session gaps are not verified.')
 
 

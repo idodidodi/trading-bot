@@ -1,5 +1,50 @@
 # Telegram alert logic — canonical reference
 
+## Informational signal volume — last reviewed 2026-12-15
+
+Local implementation pending publication. Apply `cloud/signal-volume.sql` after
+the worker role and before activating the scanner. The Linux shared-engine
+sources differ from this checkout. Use `scripts/signal-volume-linux/stage.py`
+on the matching source copy and verify its manifest before deployment.
+
+`signal_volume.bar` carries optional provider data outside the six price fields.
+`snapshot` resolves the event by exact close and references by exact start, with
+no future bars. Each observation stores source, unit, start/end and status. The
+20-bar mean excludes the current candle. RVOL divides current volume by that mean.
+Change is percentage versus the previous candle. Percentile is the number of the
+previous 100 observations less than or equal to current volume. All window members
+must be available and comparable. Kraken gaps break the window. A real zero counts,
+missing or invalid optional volume stays null, and zero denominators yield null.
+Partial snapshots have raw volume only. Existing mandatory provider validation
+(including Kraken perpetual candles) still applies. Unspecified provider units
+are labeled provider. Never treat Colmex tick counts as traded shares. Aggregates
+sum the same rows as prices and require volume on every constituent.
+
+`scanner.scan_once` and `platform_app.Store.insert` for RSI, `candle_strategy.scan`
+for pin bars and crosses, `rsi_pb.scan`, and the Linux named-candle and grouped
+follow-up writers append `bot_runtime.signal_volume` in the signal transaction.
+Join `signal_volume_parameters` by signal_table, signal_id and version 1. For
+follow-ups use the shared queue event key, with parent IDs in attributes. RSI
+keeps distinct P1/P2 observations, their ratio and change, and the actual stage
+close. Pending RSI+PB freezes the pivots before the following candle. A later
+structural confirmation never rewrites a provisional observation.
+
+Momentum, periodic report rows, stock watch snapshots and Python CSV replay carry
+volume_info inline. Historical RSI replay uses volume_by_finding outside the
+hashed evidence. Price-only cached histories may lack volume. Kraken spot and
+perpetual feeds are separate. Alpaca preserves share volume and feed. Colmex
+reader 2.4.3 supplies tick counts, older readers return prices alone.
+No new volume filter, baseline, Telegram text, routing, deduplication, order,
+or extra market request. Existing Wyckoff and universe rules remain independent.
+
+`volume_backfill.py` defaults to read-only. Its optional --apply inserts only
+missing versioned rows from matching Kraken follow-up volume maps or a verified
+fixed-interval Kraken CSV. Reconstructed rows carry distinct provenance. Match
+exact feed, timeframe, candle bounds, cached OHLC for external rows, and saved
+signal prices. Reject conflicts. A CSV without explicit closed_at must have a
+following timestamp to confirm the last eligible bar. Never substitute other
+venues, infer tick volume from prices, modify existing signals or replay alerts.
+
 ## Periodic HTML reports and market data — last reviewed 2026-12-15
 
 The dedicated Pages gateway and PDF digest were activated at 6c5d645.

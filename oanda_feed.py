@@ -1,4 +1,6 @@
 """OANDA v20 read-only midpoint candles, with explicit environment and session alignment."""
+import signal_volume
+
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -119,7 +121,7 @@ def fetch_oanda(asset, timeframe):
                 bars.next_close_at = end
                 continue
             prices = row['mid']
-            bars.append(Candle(starts[i], end, *(float(prices[k]) for k in ('o', 'h', 'l', 'c'))))
+            bars.append(signal_volume.bar(starts[i], end, *(float(prices[k]) for k in ('o', 'h', 'l', 'c')), volume=row.get('volume'), source='oanda', kind='ticks'))
         return bars
     except ValueError as exc:
         known = {'OANDA returned duplicate or unordered candle timestamps',

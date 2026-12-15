@@ -1,4 +1,6 @@
 """Read-only US equity bars, with explicit feed identity and bounded pagination."""
+import signal_volume
+
 import json
 import os
 import re
@@ -87,8 +89,8 @@ def fetch_alpaca(asset, timeframe, *, start=None, end=None):
                 local = dt.astimezone(ZoneInfo('America/New_York'))
                 from market_calendar import stock_candle_end
                 close = stock_candle_end(dt,timeframe)
-                bars.append(Candle(int(dt.timestamp()*1000), int(close.timestamp()*1000),
-                                   *(float(row[k]) for k in ('o','h','l','c'))))
+                bars.append(signal_volume.bar(int(dt.timestamp()*1000), int(close.timestamp()*1000),
+                                   *(float(row[k]) for k in ('o','h','l','c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
         except (KeyError, TypeError, ValueError, OverflowError):
             raise ValueError('Invalid Alpaca OHLC or timestamp') from None
         token = data.get('next_page_token')
@@ -141,8 +143,8 @@ def fetch_alpaca_multi(symbols, timeframe, *, end=None, lookback_days=196):
                         local=dt.astimezone(ZoneInfo('America/New_York'))
                         from market_calendar import stock_candle_end
                         close=stock_candle_end(dt,timeframe)
-                        output[symbol].append(Candle(int(dt.timestamp()*1000),int(close.timestamp()*1000),
-                            *(float(row[key]) for key in ('o','h','l','c'))))
+                        output[symbol].append(signal_volume.bar(int(dt.timestamp()*1000),int(close.timestamp()*1000),
+                            *(float(row[key]) for key in ('o','h','l','c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
             except (KeyError,TypeError,ValueError,OverflowError):
                 raise ValueError('Invalid Alpaca multi-symbol OHLC or timestamp') from None
             token=data.get('next_page_token')

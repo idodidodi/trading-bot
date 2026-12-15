@@ -1,4 +1,6 @@
 """Read-only Tiingo FX and verified WTI-derived OHLC with UTC aggregation."""
+import signal_volume
+
 from datetime import datetime, timedelta, timezone
 import json
 import hashlib
@@ -110,8 +112,8 @@ def aggregate_daily(bars, timeframe, now):
         # Reject a potentially truncated leading period. Holidays/closures inside a period remain gaps.
         if bars[0].start > int(start.timestamp()*1000) or finish > now:
             continue
-        result.append(Candle(int(start.timestamp()*1000), finish, members[0].open,
-                             max(c.high for c in members), min(c.low for c in members), members[-1].close))
+        result.append(signal_volume.bar(int(start.timestamp()*1000), finish, members[0].open,
+                             max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
     return result
 
 
@@ -131,8 +133,8 @@ def fetch_tiingo(asset, timeframe, *, start=None, end=None):
                 raise ValueError('Tiingo returned a different forex pair')
             stamp = timestamp(row['date'])
             dt = datetime.fromtimestamp(stamp/1000, timezone.utc)
-            bars.append(Candle(stamp, int(interval_end(dt,native).timestamp()*1000),
-                               *(float(row[k]) for k in ('open','high','low','close'))))
+            bars.append(signal_volume.bar(stamp, int(interval_end(dt,native).timestamp()*1000),
+                               *(float(row[k]) for k in ('open','high','low','close')), volume=row.get('volume'), source='tiingo'))
     except (KeyError, TypeError, OverflowError):
         raise ValueError('Tiingo returned malformed OHLC candles') from None
     except ValueError as exc:

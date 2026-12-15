@@ -1,0 +1,572 @@
+--- a/alert_followups.py
++++ b/alert_followups.py
+@@ -1,3 +1,5 @@
+ """Durable 1h/4h parent watches; dedicated 5m RSI(3), no trading effects."""
++import signal_volume
++
+ import hashlib
+ import json
+@@ -218,4 +220,10 @@
+             # Same 5m event combines all currently eligible 1h/4h parents.
+             key = PREFIX + identity([tracks[0]['source'], *group])
++            trigger = members[0][1]
++            history = next(segment for segment in segments
++                           if segment and segment[0].start < trigger['confirmed_at'] <= segment[-1].end)
++            info = signal_volume.snapshot(trigger, history)
++            info['parents'] = [track['id'] for track, _ in members]
++            signal_volume.save(db, 'alert_followup_tracks', key, trigger, info)
+             links = {}
+             for track, _ in members:
+--- a/alpaca_feed.py
++++ b/alpaca_feed.py
+@@ -1,3 +1,5 @@
+ """Read-only US equity bars, with explicit feed identity and bounded pagination."""
++import signal_volume
++
+ import json
+ import os
+@@ -99,6 +101,6 @@
+                 from market_calendar import stock_candle_end
+                 close = dt + timedelta(minutes=30) if intraday else stock_candle_end(dt,timeframe)
+-                bars.append(Candle(int(dt.timestamp()*1000), int(close.timestamp()*1000),
+-                                   *(float(row[k]) for k in ('o','h','l','c'))))
++                bars.append(signal_volume.bar(int(dt.timestamp()*1000), int(close.timestamp()*1000),
++                                   *(float(row[k]) for k in ('o','h','l','c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
+         except (KeyError, TypeError, ValueError, OverflowError):
+             raise ValueError('Invalid Alpaca OHLC or timestamp') from None
+@@ -162,6 +164,6 @@
+                         from market_calendar import stock_candle_end
+                         close=dt+timedelta(minutes=30) if intraday else stock_candle_end(dt,timeframe)
+-                        output[symbol].append(Candle(int(dt.timestamp()*1000),int(close.timestamp()*1000),
+-                            *(float(row[key]) for key in ('o','h','l','c'))))
++                        output[symbol].append(signal_volume.bar(int(dt.timestamp()*1000),int(close.timestamp()*1000),
++                            *(float(row[key]) for key in ('o','h','l','c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
+             except (KeyError,TypeError,ValueError,OverflowError):
+                 raise ValueError('Invalid Alpaca multi-symbol OHLC or timestamp') from None
+--- a/backtest.py
++++ b/backtest.py
+@@ -1,3 +1,5 @@
+ """Replay historical CSV or Alpaca equity candles; never enqueue live alerts or send Telegram."""
++import signal_volume
++
+ from postgres_store import RETRYABLE, DatabaseError
+ import json
+@@ -22,7 +24,8 @@
+     from finding_feedback import finding_id
+     followups = {finding_id('backtest', s): both(s, bars) for s in signals}
++    volumes = {finding_id('backtest', s): signal_volume.snapshot(s, bars) for s in signals}
+     warmup = sum(c.end <= start for c in bars)
+     complete = bool(bars and warmup >= minimum_history(rules) and bars[-1].end >= end - {'5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '4h': 14400000, 'daily': 86400000, 'weekly': 604800000, 'monthly': 2678400000}[timeframe])
+-    return dict(rules=rules, status='replayed' if complete else 'partial history', candles=len(bars), warmup_candles=warmup, signals=signals, followups=followups,
++    return dict(rules=rules, status='replayed' if complete else 'partial history', candles=len(bars), warmup_candles=warmup, volume_by_finding=volumes, signals=signals, followups=followups,
+                 note='Calendar range checked; trading-session gaps are not verified.')
+
+--- a/candle_strategy.py
++++ b/candle_strategy.py
+@@ -1,3 +1,5 @@
+ """Shared persistence for independently versioned closed-candle strategies."""
++import signal_volume
++
+ from postgres_store import RETRYABLE, DatabaseError
+ import hashlib
+@@ -58,4 +60,7 @@
+             new += inserted
+             if inserted:
++                signal_volume.save(db, engine.TABLE_PREFIX + '_signals', key, signal,
++                                   signal_volume.snapshot(signal, candles),
++                                   origin='catchup' if catchup else 'observed')
+                 from signal_service import publish
+                 publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
+--- a/colmex_feed.py
++++ b/colmex_feed.py
+@@ -1,3 +1,5 @@
+ """Colmex scanner adapter; operator-controlled local paths, never browser paths."""
++import signal_volume
++
+ import os
+ import time
+@@ -46,9 +48,10 @@
+         raise ValueError('Colmex historical timezone mapping is not verified')
+     try:
+-        bars = reader.candles(directory(),asset['symbol'],timeframe,reader.read_json(policy_path,65536),now,
++        read = getattr(reader, 'candles_with_volume', reader.candles)
++        bars = read(directory(),asset['symbol'],timeframe,reader.read_json(policy_path,65536),now,
+             history_directory=os.environ.get('COLMEX_HISTORY_DIR') or None)
+     except (OSError, KeyError, TypeError) as exc:
+         raise ValueError('Colmex files unavailable or malformed; awaiting terminal/bridge') from exc
+-    result = ProviderCandles([Candle(int(a*1000),int(b*1000),o,h,l,c) for a,b,o,h,l,c in bars],
++    result = ProviderCandles([signal_volume.bar(int(record[0]*1000), int(record[1]*1000), *record[2:6], volume=record[6] if len(record)>6 else None, kind='ticks', source='colmex:mt4') for record in bars],
+         ['Colmex MT4 bid candles; UTC boundaries; native H1/M5 backfill with verified session coverage'
+          if os.environ.get('COLMEX_HISTORY_DIR') else
+--- a/csv_backtests.py
++++ b/csv_backtests.py
+@@ -1,3 +1,5 @@
+ """User-supplied OHLC replay over the file's own closed-candle date range."""
++import signal_volume
++
+ import csv
+ from bisect import bisect_left
+@@ -43,5 +45,5 @@
+             start=parse_time(row[key].strip())
+             end=parse_time(row['closed_at'].strip()) if row.get('closed_at') else int(interval_end(datetime.fromtimestamp(start/1000,timezone.utc),timeframe).timestamp()*1000)
+-            candles.append(Candle(start,end,*(float(row[k]) for k in ('open','high','low','close'))))
++            candles.append(signal_volume.bar(start,end,*(float(row[k]) for k in ('open','high','low','close')), volume=row.get('volume', row.get('Volume')), source='csv'))
+     except (KeyError, TypeError, OverflowError) as exc:
+         raise ValueError('Malformed CSV row') from exc
+@@ -75,4 +77,5 @@
+         d=1 if signal['direction']=='bullish' else -1
+         close=signal.get('close',signal.get('price2'))
++        signal['volume_info'] = signal_volume.snapshot(signal, bars)
+         signal['forward']={}
+         for horizon in (5,10):
+--- a/fmp_feed.py
++++ b/fmp_feed.py
+@@ -4,4 +4,6 @@
+ midnight UTC after that date; never manufacture intraday bars from quotes.
+ """
++import signal_volume
++
+ from datetime import date, datetime, timedelta, timezone
+ import hashlib
+@@ -85,6 +87,6 @@
+             day = date.fromisoformat(row['date'])
+             start = datetime.combine(day, datetime.min.time(), timezone.utc)
+-            bars.append(Candle(int(start.timestamp()*1000), int((start+timedelta(days=1)).timestamp()*1000),
+-                               *(float(row[k]) for k in ('open', 'high', 'low', 'close'))))
++            bars.append(signal_volume.bar(int(start.timestamp()*1000), int((start+timedelta(days=1)).timestamp()*1000),
++                               *(float(row[k]) for k in ('open', 'high', 'low', 'close')), volume=row.get('volume'), source='fmp'))
+     except (KeyError, TypeError, OverflowError):
+         raise ValueError('FMP returned malformed OHLC candles') from None
+@@ -102,6 +104,6 @@
+             if closed[0].start > int(start.timestamp()*1000) or end > cutoff:
+                 continue
+-            result.append(Candle(int(start.timestamp()*1000), end, members[0].open,
+-                                 max(c.high for c in members), min(c.low for c in members), members[-1].close))
++            result.append(signal_volume.bar(int(start.timestamp()*1000), end, members[0].open,
++                                 max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
+         closed = result
+     return ProviderCandles(closed, ['FMP cash-index OHLC; session dates with conservative UTC calendar-day closes; '
+--- a/kraken_feed.py
++++ b/kraken_feed.py
+@@ -1,3 +1,5 @@
+ """Public Kraken spot candles; exact pairs, native intervals, no credentials."""
++import signal_volume
++
+ import json
+ import math
+@@ -85,9 +87,7 @@
+     for row in rows[:-1]:
+         start = int(row[0]) * 1000
+-        candles.append(Candle(start, start + duration, *(float(v) for v in row[1:5])))
+-        try:
+-            volume=float(row[6])
+-            if math.isfinite(volume) and volume>=0:volumes[start]=volume
+-        except (IndexError,TypeError,ValueError):pass
++        candles.append(signal_volume.bar(start, start + duration, *(float(v) for v in row[1:5]), volume=signal_volume.indexed(row, 6), kind='base', source='kraken:spot'))
++        if candles[-1].volume is not None:
++            volumes[start] = candles[-1].volume
+     bars = ProviderCandles(candles, ['Kraken spot feed; final uncommitted candle excluded'])
+     bars.volumes = volumes
+--- a/kraken_futures.py
++++ b/kraken_futures.py
+@@ -1,3 +1,5 @@
+ """Kraken multi-collateral perpetual trade candles, separate from spot history."""
++import signal_volume
++
+ from datetime import datetime, timezone
+ import json
+@@ -47,6 +49,6 @@
+                 continue
+             raise ValueError('Incomplete Kraken futures calendar month')
+-        result.append(Candle(start,end,days[0].open,max(b.high for b in days),
+-                             min(b.low for b in days),days[-1].close))
++        result.append(signal_volume.bar(start,end,days[0].open,max(b.high for b in days),
++                             min(b.low for b in days),days[-1].close, **signal_volume.aggregate(days)))
+         totals[start] = sum(volumes[b.start] for b in days)
+     return result, totals
+@@ -81,5 +83,5 @@
+             if type(start) is not int or start <= 0 or start % 60000:
+                 raise ValueError('Invalid Kraken futures timestamp')
+-            bar = Candle(start,start+duration,*(float(row[k]) for k in ('open','high','low','close')))
++            bar = signal_volume.bar(start,start+duration,*(float(row[k]) for k in ('open','high','low','close')), volume=row.get('volume'), source='kraken:perpetual')
+             volume = float(row['volume'])
+             if not math.isfinite(volume) or volume < 0:
+--- a/momentum.py
++++ b/momentum.py
+@@ -1,3 +1,5 @@
+ """Closed daily-candle momentum candidates and conservative next-open simulation."""
++import signal_volume
++
+ from postgres_store import RETRYABLE, DatabaseError
+ import hashlib
+@@ -62,4 +64,5 @@
+         return dict(strategy='momentum',version=VERSION,symbol=symbol,market=market,timeframe='daily',
+                     direction='buy' if direction==1 else 'sell',confirmed_at=b.end,
++                    volume_info=signal_volume.snapshot({'confirmed_at': b.end}, bars, breakout=True),
+                     price2=b.close,atr=a,breakout_level=level,roc_pct=roc,
+                     efficiency=efficiency,extension_atr=extension,
+--- a/named_candles.py
++++ b/named_candles.py
+@@ -4,4 +4,6 @@
+ with its own strategy/version/state. Never mutates another strategy's signals.
+ """
++import signal_volume
++
+ import hashlib
+ import json
+@@ -245,4 +247,8 @@
+                 (key, signal['confirmed_at'], json.dumps(signal))).rowcount
+             new += inserted
++            if inserted:
++                signal_volume.save(db, 'named_candle_signals', key, signal,
++                                   signal_volume.snapshot(signal, candles),
++                                   origin='catchup' if catchup else 'observed')
+             suppressed += int(bool(inserted and is_duplicate))
+             if inserted and not catchup and not is_duplicate:
+--- a/oanda_feed.py
++++ b/oanda_feed.py
+@@ -1,3 +1,5 @@
+ """OANDA v20 read-only midpoint candles, with explicit environment and session alignment."""
++import signal_volume
++
+ from datetime import datetime, timedelta, timezone
+ import json
+@@ -120,5 +122,5 @@
+                 continue
+             prices = row['mid']
+-            bars.append(Candle(starts[i], end, *(float(prices[k]) for k in ('o', 'h', 'l', 'c'))))
++            bars.append(signal_volume.bar(starts[i], end, *(float(prices[k]) for k in ('o', 'h', 'l', 'c')), volume=row.get('volume'), source='oanda', kind='ticks'))
+         return bars
+     except ValueError as exc:
+--- a/platform_app.py
++++ b/platform_app.py
+@@ -1,3 +1,5 @@
+ """Local independent market scanner and Telegram platform; Python 3.10+."""
++import signal_volume
++
+ import hashlib
+ from contextlib import contextmanager
+@@ -82,5 +84,5 @@
+         return self.guard
+
+-    def insert(self, payload, delivery_status='pending',catchup_id=None, followup_asset=None):
++    def insert(self, payload, delivery_status='pending',catchup_id=None, followup_asset=None, volume_info=None):
+         # Structural confirmations remain findings, without a second Telegram alert.
+         if delivery_status == 'pending' and payload.get('signal_status') != 'provisional':
+@@ -103,4 +105,7 @@
+                 from postgres_store import remember_finding
+                 remember_finding(db, 'live', payload)
++                signal_volume.save(db, 'signals', key, payload,
++                                   volume_info or signal_volume.snapshot(payload, []),
++                                   origin='catchup' if catchup_id or delivery_status == 'summarized' else 'observed')
+             if inserted:
+                 from telegram_routing import remember
+--- a/portfolio_extended.py
++++ b/portfolio_extended.py
+@@ -1,3 +1,5 @@
+ """Opt-in portfolio candles: observed Alpaca hourly bars, 04:00–20:00 New York."""
++import signal_volume
++
+ from datetime import datetime, time, timedelta
+ import calendar
+@@ -87,6 +89,6 @@
+             continue
+         groups.setdefault((start,end), []).append(bar)
+-    candles = [Candle(start,end,rows[0].open,max(b.high for b in rows),
+-                       min(b.low for b in rows),rows[-1].close)
++    candles = [signal_volume.bar(start,end,rows[0].open,max(b.high for b in rows),
++                       min(b.low for b in rows),rows[-1].close, **signal_volume.aggregate(rows))
+                for (start,end),rows in sorted(groups.items())]
+     result = ProviderCandles(candles, ['Alpaca extended hours; 04:00–20:00 New York; observed hourly OHLC; no missing-bar fabrication; 16-minute delay'])
+@@ -131,5 +133,5 @@
+                 raise ValueError('Missing Alpaca timestamp zone')
+             at = int(dt.timestamp()*1000)
+-            bars.append(Candle(at,at+HOUR,*(float(row[k]) for k in ('o','h','l','c'))))
++            bars.append(signal_volume.bar(at,at+HOUR,*(float(row[k]) for k in ('o','h','l','c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
+         token = data.get('next_page_token')
+         # Exclude the oldest partial period at a page boundary.
+--- a/rsi_pb.py
++++ b/rsi_pb.py
+@@ -1,3 +1,5 @@
+ """RSI candle-close divergence followed by a same- or opposite-direction next-candle pinbar."""
++import signal_volume
++
+ from dataclasses import asdict
+ from datetime import datetime, timedelta, time, timezone
+@@ -70,4 +72,5 @@
+                 continue
+             if setup['pivot_closed_at'] > cutoff or (not state and setup['pivot_closed_at']==cutoff):
++                setup['_volume_setup'] = signal_volume.snapshot(setup, candles)
+                 setup.update(asset_config={k:v for k,v in asset.items() if k!='_rsi_pb_sessions'},market=asset.get('market') or 'unknown')
+                 key = identity(feed,timeframe,setup)
+@@ -80,4 +83,5 @@
+                 missing |= candles[-1].start > expected
+                 continue
++            frozen = setup.pop('_volume_setup', None)
+             signal = qualify(setup,bar)
+             if signal:
+@@ -87,4 +91,7 @@
+                 new += inserted
+                 if inserted:
++                    signal_volume.save(db, 'rsi_pb_signals', key, signal,
++                                       signal_volume.snapshot(signal, candles, frozen=frozen),
++                                       origin='catchup' if catchup else 'observed')
+                     from signal_service import publish
+                     publish(db, STRATEGY, signal, origin='replay' if catchup else 'live')
+--- a/scanner.py
++++ b/scanner.py
+@@ -1,3 +1,5 @@
+ """Independent OHLC scanner; no TradingView account, webhook, or Pine required."""
++import signal_volume
++
+ from postgres_store import RETRYABLE, DatabaseError
+ import argparse
+@@ -60,6 +62,6 @@
+     with path.open(newline='') as source:
+         rows = csv.DictReader(source)
+-        return [Candle(timestamp(r['timestamp']), timestamp(r['closed_at']),
+-                       *(float(r[k]) for k in ('open', 'high', 'low', 'close'))) for r in rows]
++        return [signal_volume.bar(timestamp(r['timestamp']), timestamp(r['closed_at']),
++                       *(float(r[k]) for k in ('open', 'high', 'low', 'close')), volume=r.get('volume', r.get('Volume')), source='csv') for r in rows]
+
+
+@@ -114,6 +116,6 @@
+                 raise ValueError('Stock provider returned a candle not aligned to the RTH opening')
+             end = datetime.fromtimestamp(min(start_ms+RTH_FRAMES[timeframe], closing)/1000, timezone.utc)
+-        candles.append(Candle(int(start.timestamp() * 1000), int(end.timestamp() * 1000),
+-                              *(float(row[k]) for k in ('open', 'high', 'low', 'close'))))
++        candles.append(signal_volume.bar(int(start.timestamp() * 1000), int(end.timestamp() * 1000),
++                              *(float(row[k]) for k in ('open', 'high', 'low', 'close')), volume=row.get('volume'), source='twelvedata'))
+     return normalize_provider_candles(candles)
+
+@@ -413,5 +415,5 @@
+                     from near_rsi_atr import annotation as atr_annotation
+                     from velotrade_watchlist import evidence as velotrade_evidence
+-                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None, followup_asset=asset) for s in pending)
++                    new = sum(store.insert(velotrade_evidence(asset) | validate_signal(s, signal_rules) | atr_annotation(asset,candles,s) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, volume_info=signal_volume.snapshot(s, candles), delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None, followup_asset=asset) for s in pending)
+                     with store.connect() as db:
+                         from signal_service import reconcile_provisional
+--- a/stock_report_data.py
++++ b/stock_report_data.py
+@@ -1,3 +1,5 @@
+ """Membership metadata and sufficiently deep native candles for stock reports."""
++import signal_volume
++
+ from datetime import datetime, timezone
+ import html
+@@ -76,6 +78,6 @@
+                         raise ValueError('Provider timestamp has no timezone')
+                     end = dt+timedelta(minutes=1 if frame == '1min' else 30) if frame in ('1min', '4h') else stock_candle_end(dt, frame)
+-                    histories[symbol].append(Candle(int(dt.timestamp()*1000), int(end.timestamp()*1000),
+-                                                   *(float(row[k]) for k in ('o', 'h', 'l', 'c'))))
++                    histories[symbol].append(signal_volume.bar(int(dt.timestamp()*1000), int(end.timestamp()*1000),
++                                                   *(float(row[k]) for k in ('o', 'h', 'l', 'c')), volume=row.get('v'), kind='shares', source=f'alpaca:{feed}:split'))
+             except (KeyError,TypeError,ValueError,OverflowError,AttributeError):
+                 raise ValueError('Invalid provider candle data') from None
+@@ -123,6 +125,6 @@
+             continue
+         pieces = past+today
+-        partial = Candle(start, cutoff, pieces[0].open, max(b.high for b in pieces),
+-                         min(b.low for b in pieces), pieces[-1].close)
++        partial = signal_volume.bar(start, cutoff, pieces[0].open, max(b.high for b in pieces),
++                         min(b.low for b in pieces), pieces[-1].close, **signal_volume.aggregate(pieces))
+         histories[symbol] = check_candles([b for b in histories[symbol] if b.end < start]+[partial], cutoff)
+     return histories
+--- a/stock_reports.py
++++ b/stock_reports.py
+@@ -1,3 +1,5 @@
+ """Durable S&P 500 PDF reports; isolated from live signals and orders."""
++import signal_volume
++
+ from datetime import datetime, timedelta, time as wall_time
+ import json
+@@ -139,5 +141,5 @@
+             signals=module.detect(bars,rules[strategy],source,ticker,frame)
+         indexed={bar.start:bar for bar in bars}
+-        seen=set()
++        seen = {}
+         for signal in signals:
+             if not p['start']<=signal['confirmed_at']<p['end'] or signal['confirmed_at'] > run['cutoff']:
+@@ -145,8 +147,13 @@
+             start=signal['pivot2'] if strategy=='rsi' else signal['candle_at']
+             bar=indexed[start]; key=(signal['direction'],bar.start,bar.end)
++            partial = run.get('mode') == 'preclose' and bar.end == run['cutoff']
++            info = signal_volume.snapshot(signal, bars, partial=partial)
+             if key in seen:
++                if strategy == 'rsi':
++                    seen[key]['references'].extend(info['references'])
+                 continue
+-            seen.add(key)
++            seen[key] = info
+             result.append(dict(ticker=ticker,name=metadata['name'],sector=metadata['sector'],strategy=strategy,
++                               volume_info=info,
+                                direction=signal['direction'],start=session_open(bar),end=bar.end,open=bar.open,close=bar.close))
+     return result, coverage
+--- a/stock_rsi_data.py
++++ b/stock_rsi_data.py
+@@ -1,3 +1,5 @@
+ """Explicit SIP data and ordered US common-stock coverage for RSI watches."""
++import signal_volume
++
+ from datetime import datetime, timedelta, time, timezone
+ import math
+@@ -87,6 +89,6 @@
+                 raise ValueError('Missing watch candle timezone')
+             start_ms = millis(dt)
+-            bars.append(Candle(start_ms, start_ms+timeframe*60_000,
+-                               *(float(row[k]) for k in ('o', 'h', 'l', 'c'))))
++            bars.append(signal_volume.bar(start_ms, start_ms+timeframe*60_000,
++                               *(float(row[k]) for k in ('o', 'h', 'l', 'c')), volume=row.get('v'), kind='shares', source='alpaca:sip:split'))
+         token = data.get('next_page_token')
+         if not token:
+@@ -118,6 +120,6 @@
+             continue
+         members.sort(key=lambda b:b.start)
+-        result.append(Candle(start, end, members[0].open, max(b.high for b in members),
+-                             min(b.low for b in members), members[-1].close))
++        result.append(signal_volume.bar(start, end, members[0].open, max(b.high for b in members),
++                             min(b.low for b in members), members[-1].close, **signal_volume.aggregate(members)))
+     return result
+
+--- a/stock_rsi_runtime.py
++++ b/stock_rsi_runtime.py
+@@ -1,3 +1,5 @@
+ """Durable watch lane inside the existing, exclusively owned signal worker."""
++import signal_volume
++
+ import json
+ import os
+@@ -19,9 +21,13 @@
+
+
+-def signals(bars, rules, symbol, frame):
++def signals(bars, rules, symbol, frame, *, partial=True):
+     from scanner import detect, minimum_history
+     if len(bars) < max(250, minimum_history(rules)):
+         raise ValueError('Insufficient history: 250 candles required')
+-    return detect(bars, rules, symbol, frame, provisional=True, include_hidden=False)
++    matches = detect(bars, rules, symbol, frame, provisional=True, include_hidden=False)
++    for match in matches:
++        if match['pivot2'] == bars[-1].start:
++            match['volume_info'] = signal_volume.snapshot(match, bars, partial=partial)
++    return matches
+
+
+@@ -29,5 +35,5 @@
+     if not bars or bars[-1].start != cycle['period_start']:
+         raise ValueError('Current higher candle unavailable')
+-    return [s for s in signals(bars, cycle['rules'], symbol, cycle['frame'])
++    return [s for s in signals(bars, cycle['rules'], symbol, cycle['frame'], partial=bars[-1].end < cycle['close'])
+             if s['pivot2'] == cycle['period_start']]
+
+@@ -102,5 +108,5 @@
+                         continue
+                     # Lifecycle closure follows available data, not wall time.
+-                    found = signals(bars[:index+1], cycle['rules'], setup['symbol'], frame)
++                    found = signals(bars[:index+1], cycle['rules'], setup['symbol'], frame, partial=candle.end > cutoff)
+                     prior = next((m for m in setup['matches'].values() if m['frame']==frame and m['start']==candle.start),None)
+                     reason = None
+--- a/stock_rth.py
++++ b/stock_rth.py
+@@ -1,3 +1,5 @@
+ """Regular-session US equity intraday candles, independent of stock RSI watches."""
++import signal_volume
++
+ from datetime import datetime, time, timedelta
+ from market_calendar import NY, stock_close, stock_trading_day
+@@ -56,6 +58,6 @@
+                 else:
+                     raise ValueError('Incomplete RTH candle history; missing intraday bucket')
+-        result.append(Candle(start, end, members[0].open, max(b.high for b in members),
+-                             min(b.low for b in members), members[-1].close))
++        result.append(signal_volume.bar(start, end, members[0].open, max(b.high for b in members),
++                             min(b.low for b in members), members[-1].close, **signal_volume.aggregate(members)))
+     if contiguous_suffix and not result:
+         raise ValueError('No complete RTH history after the latest missing half-hour bars')
+--- a/tiingo_feed.py
++++ b/tiingo_feed.py
+@@ -1,3 +1,5 @@
+ """Read-only Tiingo FX and verified WTI-derived OHLC with UTC aggregation."""
++import signal_volume
++
+ from datetime import datetime, timedelta, timezone
+ import json
+@@ -111,6 +113,6 @@
+         if bars[0].start > int(start.timestamp()*1000) or finish > now:
+             continue
+-        result.append(Candle(int(start.timestamp()*1000), finish, members[0].open,
+-                             max(c.high for c in members), min(c.low for c in members), members[-1].close))
++        result.append(signal_volume.bar(int(start.timestamp()*1000), finish, members[0].open,
++                             max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
+     return result
+
+@@ -132,6 +134,6 @@
+             stamp = timestamp(row['date'])
+             dt = datetime.fromtimestamp(stamp/1000, timezone.utc)
+-            bars.append(Candle(stamp, int(interval_end(dt,native).timestamp()*1000),
+-                               *(float(row[k]) for k in ('open','high','low','close'))))
++            bars.append(signal_volume.bar(stamp, int(interval_end(dt,native).timestamp()*1000),
++                               *(float(row[k]) for k in ('open','high','low','close')), volume=row.get('volume'), source='tiingo'))
+     except (KeyError, TypeError, OverflowError):
+         raise ValueError('Tiingo returned malformed OHLC candles') from None
+--- a/velotrade_feed.py
++++ b/velotrade_feed.py
+@@ -4,4 +4,6 @@
+ Yahoo FX/equity candles are explicitly labeled reference feeds as well.
+ """
++import signal_volume
++
+ from datetime import datetime,timedelta,timezone
+ from pathlib import Path
+@@ -52,5 +54,5 @@
+         if end>now or rows[0].start>begin:continue
+         if continuous and (rows[-1].end!=end or any(a.end!=b.start for a,b in zip(rows,rows[1:]))):continue
+-        result.append(Candle(begin,end,rows[0].open,max(b.high for b in rows),min(b.low for b in rows),rows[-1].close))
++        result.append(signal_volume.bar(begin,end,rows[0].open,max(b.high for b in rows),min(b.low for b in rows),rows[-1].close, **signal_volume.aggregate(rows)))
+     return result
+
+@@ -77,5 +79,5 @@
+                 if type(stamp) is not int or stamp%period or any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in values):
+                     raise ValueError('Invalid KuCoin candle timestamp or price')
+-                if stamp+period<=now:bars.append(Candle(stamp,stamp+period,*values))
++                if stamp+period<=now:bars.append(signal_volume.bar(stamp,stamp+period,*values, volume=signal_volume.indexed(row, 5), source='kucoin:futures'))
+             if begin<=mapping.get('first_open',0) or not rows:break
+             end=begin-1
+@@ -99,5 +101,5 @@
+         begin=int(start.timestamp()*1000);end=min(int((start+timedelta(hours=4)).timestamp()*1000),int(stock_close(start.date()).timestamp()*1000))
+         if end>now or rows[0].start!=begin or rows[-1].end!=end or any(a.end!=b.start for a,b in zip(rows,rows[1:])):continue
+-        result.append(Candle(begin,end,rows[0].open,max(b.high for b in rows),min(b.low for b in rows),rows[-1].close))
++        result.append(signal_volume.bar(begin,end,rows[0].open,max(b.high for b in rows),min(b.low for b in rows),rows[-1].close, **signal_volume.aggregate(rows)))
+     return result
+
+@@ -136,5 +138,5 @@
+                 from market_calendar import stock_close
+                 end=min(end,int(stock_close(start.date()).timestamp()*1000))
+-            if end>stamp*1000 and end+16*60000<=now:bars.append(Candle(stamp*1000,end,*values))
++            if end>stamp*1000 and end+16*60000<=now:bars.append(signal_volume.bar(stamp*1000,end,*values, volume=signal_volume.indexed(prices.get('volume'), i), source='yahoo'))
+     except (KeyError,TypeError,IndexError):raise ValueError('Invalid Yahoo reference candle response') from None
+     bars=sorted({b.start:b for b in bars}.values(),key=lambda b:b.start)
+--- a/yahoo_feed.py
++++ b/yahoo_feed.py
+@@ -1,3 +1,5 @@
+ """Delayed Yahoo index and selected-contract futures OHLC, never quote snapshots."""
++import signal_volume
++
+ from datetime import datetime, timedelta, timezone
+ import json
+@@ -123,5 +125,5 @@
+                 rejected_dates.add(local.date())
+                 continue
+-            bars.append(Candle(start, end, *values))
++            bars.append(signal_volume.bar(start, end, *values, volume=signal_volume.indexed(prices.get('volume'), i), source='yahoo'))
+     except (KeyError, TypeError, IndexError, OverflowError, OSError):
+         raise ValueError('Yahoo returned malformed candle or session data') from None
+@@ -144,6 +146,6 @@
+             if day in bad_periods or int(start.timestamp()*1000) < bars[0].start or end > cutoff:
+                 continue
+-            aggregated.append(Candle(int(start.timestamp()*1000), end, members[0].open,
+-                                     max(c.high for c in members), min(c.low for c in members), members[-1].close))
++            aggregated.append(signal_volume.bar(int(start.timestamp()*1000), end, members[0].open,
++                                     max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
+         closed = aggregated
+     notes = [f"Yahoo Finance {symbol} {instrument['label']} in {instrument['currency']}; delayed data; 16-minute publication margin",

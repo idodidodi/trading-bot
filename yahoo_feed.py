@@ -1,4 +1,6 @@
 """Delayed Yahoo index and selected-contract futures OHLC, never quote snapshots."""
+import signal_volume
+
 from datetime import datetime, timedelta, timezone
 import json
 import math
@@ -122,7 +124,7 @@ def candles_from_chart(result, timeframe, now, symbol='^GDAXI'):
             if any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
                 rejected_dates.add(local.date())
                 continue
-            bars.append(Candle(start, end, *values))
+            bars.append(signal_volume.bar(start, end, *values, volume=signal_volume.indexed(prices.get('volume'), i), source='yahoo'))
     except (KeyError, TypeError, IndexError, OverflowError, OSError):
         raise ValueError('Yahoo returned malformed candle or session data') from None
     # Delay eligibility as well as polling: wall-clock closure alone is insufficient.
@@ -143,8 +145,8 @@ def candles_from_chart(result, timeframe, now, symbol='^GDAXI'):
             # Omit truncated leading periods and periods with missing source OHLC.
             if day in bad_periods or int(start.timestamp()*1000) < bars[0].start or end > cutoff:
                 continue
-            aggregated.append(Candle(int(start.timestamp()*1000), end, members[0].open,
-                                     max(c.high for c in members), min(c.low for c in members), members[-1].close))
+            aggregated.append(signal_volume.bar(int(start.timestamp()*1000), end, members[0].open,
+                                     max(c.high for c in members), min(c.low for c in members), members[-1].close, **signal_volume.aggregate(members)))
         closed = aggregated
     notes = [f"Yahoo Finance {symbol} {instrument['label']} in {instrument['currency']}; delayed data; 16-minute publication margin",
              'Native intraday OHLC; bucket boundaries from Yahoo metadata (not an independent exchange calendar)' if interval != '1d'

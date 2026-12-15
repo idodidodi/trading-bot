@@ -1,4 +1,6 @@
 """Durable S&P 500 PDF reports; isolated from live signals and orders."""
+import signal_volume
+
 from datetime import datetime, timedelta, time as wall_time
 import json
 import os
@@ -138,16 +140,21 @@ def evaluate(ticker, bars, run):
         else:
             signals=module.detect(bars,rules[strategy],source,ticker,frame)
         indexed={bar.start:bar for bar in bars}
-        seen=set()
+        seen = {}
         for signal in signals:
             if not p['start']<=signal['confirmed_at']<p['end'] or signal['confirmed_at'] > run['cutoff']:
                 continue
             start=signal['pivot2'] if strategy=='rsi' else signal['candle_at']
             bar=indexed[start]; key=(signal['direction'],bar.start,bar.end)
+            partial = run.get('mode') == 'preclose' and bar.end == run['cutoff']
+            info = signal_volume.snapshot(signal, bars, partial=partial)
             if key in seen:
+                if strategy == 'rsi':
+                    seen[key]['references'].extend(info['references'])
                 continue
-            seen.add(key)
+            seen[key] = info
             result.append(dict(ticker=ticker,name=metadata['name'],sector=metadata['sector'],strategy=strategy,
+                               volume_info=info,
                                direction=signal['direction'],start=session_open(bar),end=bar.end,open=bar.open,close=bar.close))
     return result, coverage
 

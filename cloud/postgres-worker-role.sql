@@ -14,11 +14,16 @@ REVOKE ALL ON ALL TABLES IN SCHEMA bot_runtime FROM trading_worker;
 GRANT SELECT ON ALL TABLES IN SCHEMA bot_runtime TO trading_worker;
 DO $$DECLARE r record;BEGIN
  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname='bot_runtime'
- AND tablename NOT IN ('runtime_control','schema_version','migration_runs','migration_audit','migration_holds','legacy_findings','legacy_artifacts') LOOP
+ AND tablename NOT IN ('runtime_control','schema_version','migration_runs','migration_audit','migration_holds','legacy_findings','legacy_artifacts','signal_volume') LOOP
   EXECUTE format('GRANT INSERT,UPDATE,DELETE ON bot_runtime.%I TO trading_worker',r.tablename);
  END LOOP;
 END $$;
 REVOKE UPDATE,DELETE ON bot_runtime.feedback_history,bot_runtime.config_history,bot_runtime.finding_keys FROM trading_worker;
+DO $$ BEGIN
+ IF to_regclass('bot_runtime.signal_volume') IS NOT NULL THEN
+  GRANT INSERT ON bot_runtime.signal_volume TO trading_worker;
+ END IF;
+END $$;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA bot_runtime TO trading_worker;
 GRANT EXECUTE ON FUNCTION bot_runtime.read_routes() TO trading_worker;
 -- No browser role may read base tables or call worker functions directly.

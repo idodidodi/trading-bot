@@ -1,4 +1,6 @@
 """Independent OHLC scanner; no TradingView account, webhook, or Pine required."""
+import signal_volume
+
 from postgres_store import RETRYABLE, DatabaseError
 import argparse
 import calendar
@@ -204,8 +206,8 @@ def read_csv(asset, timeframe):
         path = ROOT / path
     with path.open(newline='') as source:
         rows = csv.DictReader(source)
-        return [Candle(timestamp(r['timestamp']), timestamp(r['closed_at']),
-                       *(float(r[k]) for k in ('open', 'high', 'low', 'close'))) for r in rows]
+        return [signal_volume.bar(timestamp(r['timestamp']), timestamp(r['closed_at']),
+                       *(float(r[k]) for k in ('open', 'high', 'low', 'close')), volume=r.get('volume', r.get('Volume')), source='csv') for r in rows]
 
 
 def interval_end(start, timeframe):
@@ -251,8 +253,8 @@ def fetch_twelve_data(asset, timeframe):
         start = datetime.fromisoformat(row['datetime']).replace(tzinfo=timezone.utc)
         # Conservative calendar cutoff, NOT a claim about the exchange's closing bell.
         end = interval_end(start, timeframe)
-        candles.append(Candle(int(start.timestamp() * 1000), int(end.timestamp() * 1000),
-                              *(float(row[k]) for k in ('open', 'high', 'low', 'close'))))
+        candles.append(signal_volume.bar(int(start.timestamp() * 1000), int(end.timestamp() * 1000),
+                              *(float(row[k]) for k in ('open', 'high', 'low', 'close')), volume=row.get('volume'), source='twelvedata'))
     return normalize_provider_candles(candles)
 
 
@@ -537,7 +539,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
                     context = ({'higher_timeframe_context':read_context(store,configured_asset,rules,now)}
                                if context_target(configured_asset) and timeframe=='5m' and not catchup else {})
                     from near_alerts import annotation
-                    new = sum(store.insert(validate_signal(s, signal_rules) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None) for s in pending)
+                    new = sum(store.insert(validate_signal(s, signal_rules) | annotation(asset,candles,s['confirmed_at']) | {'asset': asset['id'], 'market': asset.get('market') or 'unknown', 'detected_at': now} | context, volume_info=signal_volume.snapshot(s, candles), delivery_status='summarized' if catchup else 'pending',catchup_id=catchup if isinstance(catchup,str) else None) for s in pending)
                     with store.connect() as db:
                         from signal_service import reconcile_provisional
                         reconcile_provisional(db,source_id,timeframe,candles,signal_rules)

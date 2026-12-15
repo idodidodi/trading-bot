@@ -1,4 +1,6 @@
 """Local independent market scanner and Telegram platform; Python 3.10+."""
+import signal_volume
+
 import hashlib
 from contextlib import contextmanager
 import hmac
@@ -170,7 +172,7 @@ class Store:
             self.guard = WorkerGuard()
         return self.guard
 
-    def insert(self, payload, delivery_status='pending',catchup_id=None):
+    def insert(self, payload, delivery_status='pending',catchup_id=None, volume_info=None):
         # Structural confirmations remain findings, without a second Telegram alert.
         if delivery_status == 'pending' and payload.get('signal_status') != 'provisional':
             delivery_status = 'cancelled'
@@ -191,6 +193,9 @@ class Store:
                 publish(db, 'rsi', payload, origin='replay' if catchup_id or delivery_status in ('baseline','summarized') else 'live')
                 from postgres_store import remember_finding
                 remember_finding(db, 'live', payload)
+                signal_volume.save(db, 'signals', key, payload,
+                                   volume_info or signal_volume.snapshot(payload, []),
+                                   origin='catchup' if catchup_id or delivery_status == 'summarized' else 'observed')
             if inserted:
                 from telegram_routing import remember
                 remember(db, signal_alert_event(payload), payload.get('market'), 'rsi')
