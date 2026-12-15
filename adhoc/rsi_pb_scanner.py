@@ -196,7 +196,7 @@ class ScannerUI:
         ttk.Button(filters,text='Reset filters',command=self.reset_filters).pack(side='right')
         self.notebook=ttk.Notebook(main);self.notebook.pack(fill='both',expand=True)
         self._table('Stocks', [('symbol','Stock',90),('timeframes','Timeframes',180),('directions','RSI direction',140),('confirmation_ny','Latest confirmation (New York)',280),('unbreached','Unbreached pattern',160),('latest','Latest candle pattern',160)])
-        self._table('Patterns',[('symbol','Stock',85),('timeframe','Timeframe',90),('direction','RSI direction',110),('pinbar_direction','Opposite pinbar',120),('confirmation_ny','Confirmed (New York)',250),('age_closed_candles','Age (candles)',110),('structural_breach','Structural breach',130),('close','Close',100)])
+        self._table('Patterns',[('symbol','Stock',85),('timeframe','Timeframe',90),('direction','RSI direction',110),('pinbar_direction','Pinbar direction',120),('confirmation_ny','Confirmed (New York)',250),('age_closed_candles','Age (candles)',110),('structural_breach','Structural breach',130),('close','Close',100)])
         self._table('Coverage',[('symbol','Stock',85),('timeframe','Timeframe',90),('status','Status',180),('candles','Candles',90),('latest_closed_ny','Latest close (New York)',250),('limited_history','Limited history',120),('reason','Notes',350)])
         log_frame=ttk.Frame(self.notebook);self.notebook.add(log_frame,text='Activity log')
         self.log=tk.Text(log_frame,wrap='word',height=8,state='disabled');self.log.pack(side='left',fill='both',expand=True)

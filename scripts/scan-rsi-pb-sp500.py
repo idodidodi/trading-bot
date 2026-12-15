@@ -124,7 +124,7 @@ def report(out, manifest, coverage, signals):
     lines += ['', '| Symbol | Timeframes | Direction | Latest confirmation (NY) | Unbreached pattern |', '|---|---|---|---|---|']
     for row in stock_rows:
         lines.append(f'| {row["symbol"]} | {row["timeframes"]} | {row["directions"]} | {row["latest_confirmation_ny"]} | {row["has_unbreached_pattern"]} |')
-    lines += ['', 'Uses the existing rsi_pb.detect engine and locally configured strategy rules. Exactly the next candle must be an opposite shape-only pinbar; no EMA filter. Native Alpaca 4-hour buckets can include extended-session bars; provider alignment is preserved. All unfinished candles are excluded.',
+    lines += ['', 'Uses the existing rsi_pb.detect engine and locally configured strategy rules. Exactly the next candle must be a same- or opposite-direction shape-only pinbar; no EMA filter. Native Alpaca 4-hour buckets can include extended-session bars; provider alignment is preserved. All unfinished candles are excluded.',
               'Structural breach means a subsequent closed candle crossed the divergence pivot extreme; it is reported, not used as an extra qualification filter. Monthly patterns in a 10-candle window can be many months old. Histories below 250 candles are flagged as limited; those below the engine minimum cannot qualify. coverage.csv records actual last candle dates; a historical match does not establish current actionability.',
               'patterns.csv contains individual matches; signals.json includes full pivot, RSI, band and OHLC evidence. qualified-stocks.csv contains one row per stock. No alerts, orders, database writes or scanner configuration changes are made.']
     (out/'report.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')

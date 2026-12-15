@@ -1,5 +1,26 @@
 # Telegram alert logic — canonical reference
 
+## RSI + PB direction expansion — last reviewed 2026-12-15
+
+Candidate shared engine 1.0.1 and scanner rule `rsi-pb-v1-73d469183e3467f6`
+accept either pinbar direction after a provisional regular RSI divergence.
+Only the immediately following expected closed candle qualifies. Its dominant
+wick must exceed twice the body and the opposite wick must be at most 66% of
+the dominant wick. No EMA alignment, close, or touch condition applies.
+The signal follows RSI. Saved results include `pinbar_direction` and
+`pinbar_relation` (same or opposite). Telegram and dashboard labels compare
+the two directions, including for older records without a relation field.
+
+Existing routing, deduplication, catch-up suppression and downstream subscription
+policies remain in effect. New same-direction signals enter the existing live
+signal stream. A rule change retires stale pending setups and starts a fresh
+RSI + PB baseline without historical alerts. Standalone Pin Bars retain their
+rules and version. At review, Linux 1.0.0 still required opposite directions.
+
+Sources: shared `family_strategies/rsi_pb.py` (load_rules, direction, qualify),
+scanner `rsi_pb.py` (scan, retain_pending, message), and
+`cloud/functions/csv-backtests/rsi-pb-engine.mjs` (detectRSIPB).
+
 ## Optional report gateway — reviewed 2026-12-15
 
 The signing secret is installed on the family-periodic-reports Worker. Direct

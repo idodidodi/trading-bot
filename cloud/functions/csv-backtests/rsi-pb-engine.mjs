@@ -48,8 +48,8 @@ export function detectRSIPB(bars,rules,source,symbol,timeframe,market='crypto'){
  }
  for(const setup of groups.values()){
   const b=indexed.get(nextStart(setup.pivot_candle,timeframe,market));if(!b)continue;
-  const bias=pinbarDirection(b,rules);if(!bias||bias===setup.direction)continue;
-  signals.push({...setup,pinbar_direction:bias,candle_at:b.start,confirmed_at:b.end,open:b.open,high:b.high,low:b.low,close:b.close,body:Math.abs(b.open-b.close),lower_wick:Math.min(b.open,b.close)-b.low,upper_wick:b.high-Math.max(b.open,b.close)});
+  const bias=pinbarDirection(b,rules);if(!bias)continue;
+  signals.push({...setup,pinbar_relation:bias===setup.direction?'same':'opposite',pinbar_direction:bias,candle_at:b.start,confirmed_at:b.end,open:b.open,high:b.high,low:b.low,close:b.close,body:Math.abs(b.open-b.close),lower_wick:Math.min(b.open,b.close)-b.low,upper_wick:b.high-Math.max(b.open,b.close)});
  }
  return signals.sort((a,b)=>a.confirmed_at-b.confirmed_at||a.pivot2-b.pivot2||a.direction.localeCompare(b.direction));
 }

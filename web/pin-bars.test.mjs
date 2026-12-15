@@ -47,7 +47,10 @@ test('Pin-Bars strategy selection renders independent evidence, coverage and pag
  await vm.runInContext("strategyViews.live='rsi-pb';page=0;findings('live')",context);
  assert.match(text(get('content')),/RSI \+ PB signals/);
  assert.match(text(get('content')),/RSI Divergence and PinBars/);
- assert.match(text(get('content')),/Opposite pinbar: bearish/);
+ assert.match(text(get('content')),/Opposite-direction pinbar: bearish/);
+ combined.signals[0].pinbar_direction='bullish';
+ await vm.runInContext("findings('live')",context);
+ assert.match(text(get('content')),/Same-direction pinbar: bullish/);
  assert.match(text(get('content')),/RSI 20.00 → 30.00/);
  assert.match(text(get('content')),/2 waiting setups/);
  assert.doesNotMatch(text(get('content')),/Fast EMA:/);

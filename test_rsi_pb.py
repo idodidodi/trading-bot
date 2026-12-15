@@ -47,6 +47,8 @@ class RSIPBTests(PostgresTestCase):
             s=signals[0]
             self.assertEqual(s['direction'],'bearish' if mirror else 'bullish')
             self.assertEqual(s['pinbar_direction'],'bullish' if mirror else 'bearish')
+            self.assertEqual(s['pinbar_relation'],'opposite')
+            self.assertIn('Opposite-direction pinbar:',rsi_pb.message(s))
             self.assertEqual(s['confirmed_at'],candles[257].end)
             self.assertEqual(s['close'],candles[257].close)
             self.assertFalse(any(x['pivot2']==candles[256].start for x in detect(candles,load_rules(),'test','4h')))
@@ -62,8 +64,8 @@ class RSIPBTests(PostgresTestCase):
         self.assertEqual(rsi_pb.direction(replace(b,open=101,low=101)),'bearish')
         self.assertIsNone(rsi_pb.direction(replace(b,open=101,low=101,high=101)))
 
-    def test_only_next_candle_same_direction_unfinished_and_baseline(self):
-        candles=bars();candles[257]=replace(candles[257],open=90,close=90.1,high=90.1,low=80)
+    def test_only_next_candle_non_pinbar_unfinished_and_baseline(self):
+        candles=bars();candles[257]=replace(candles[257],open=90,close=91,high=91,low=90)
         candles[258]=replace(candles[258],open=98,close=98.1,high=105,low=98)
         self.assertFalse(any(s['pivot2']==candles[256].start for s in rsi_pb.detect(candles,self.rules,'test','TEST','4h')))
         full=bars()
@@ -72,6 +74,30 @@ class RSIPBTests(PostgresTestCase):
         other=Store(Path(self.tmp.name)/'other');prepare_store(other)
         rsi_pb.scan(other,self.asset,'4h',full[:257],self.rules,full[256].end)
         self.assertEqual(rsi_pb.scan(other,self.asset,'4h',full[:258],self.rules,full[257].end-1)['new_signals'],0)
+
+    def test_same_direction_closed_candle_queue_and_shared_route(self):
+        for mirror in (False, True):
+            candles=bars()
+            candles[257]=replace(candles[257],open=90,close=90.1,high=90.1,low=80)
+            if mirror:
+                candles=[replace(b,open=200-b.open,high=200-b.low,low=200-b.high,close=200-b.close) for b in candles]
+            self.asset['id']='SAME-BEAR' if mirror else 'SAME-BULL'
+            self.scan(candles[:257])
+            self.assertEqual(rsi_pb.scan(self.store,self.asset,'4h',candles[:258],self.rules,candles[257].end-1)['new_signals'],0)
+            self.assertEqual(self.scan(candles[:258])['new_signals'],1)
+            self.assertEqual(self.scan(candles[:258])['new_signals'],0)
+            with self.store.connect() as db:
+                rows=db.execute('SELECT payload FROM rsi_pb_signals').fetchall()
+                signal=next(json.loads(r[0]) for r in rows if json.loads(r[0])['symbol']==self.asset['id'])
+                self.assertEqual(signal['pinbar_relation'],'same')
+                self.assertEqual(signal['direction'],signal['pinbar_direction'])
+                events=db.execute("SELECT payload FROM signal_events WHERE payload->>'strategy'='rsi-pb' AND payload->'instrument'->>'symbol'=%s",(self.asset['id'],)).fetchall()
+                self.assertEqual(len(events),1)
+                self.assertEqual(events[0][0]['direction'],signal['direction'])
+                self.assertEqual(events[0][0]['origin'],'live')
+                self.assertEqual(signal['confirmed_at'],candles[257].end)
+                self.assertIn('Same-direction pinbar:',rsi_pb.message(signal))
+                self.assertEqual(db.execute("SELECT count(*) FROM telegram_event_routes WHERE strategy='rsi-pb'").fetchone()[0],2 if mirror else 1)
 
     def test_restart_dedup_atomic_queue_and_independent_api(self):
         candles=bars();initial=self.scan(candles[:257])
@@ -111,7 +137,8 @@ class RSIPBTests(PostgresTestCase):
         candles=bars();refs=detect(candles[:257],load_rules(),'test','4h',provisional=True)
         first=next(s for s in refs if s['pivot2']==candles[256].start)
         second=first|dict(pivot1=candles[249].start,pivot1_closed_at=candles[249].end)
-        with patch('scanner.detect',return_value=[first,second]):
+        target='family_strategies.rsi.detect' if rsi_pb.setups.__module__=='family_strategies.rsi_pb' else 'scanner.detect'
+        with patch(target,return_value=[first,second]):
             signals=rsi_pb.detect(candles,self.rules,'test','TEST','4h')
         self.assertEqual(len(signals),1);self.assertEqual(len(signals[0]['divergences']),2)
 
@@ -180,8 +207,11 @@ class RSIPBTests(PostgresTestCase):
     @unittest.skipUnless(shutil.which('node'),'Node.js needed for hosted replay parity')
     def test_csv_python_javascript_parity_and_outcomes_start_after_pinbar(self):
         from csv_backtests import run
-        for mirror in (False,True):
+        for mirror, same in ((False,False),(True,False),(False,True),(True,True)):
             candles=bars(mirror)
+            if same:
+                b=replace(bars()[257],open=90,close=90.1,high=90.1,low=80)
+                candles[257]=replace(b,open=200-b.open,high=200-b.low,low=200-b.high,close=200-b.close) if mirror else b
             for i in range(10):
                 last=candles[-1];candles.append(replace(last,start=last.end,end=last.end+14400000))
             body=dict(strategy='rsi-pb',symbol='TEST',timeframe='4h',csv=csv(candles))
@@ -191,7 +221,7 @@ class RSIPBTests(PostgresTestCase):
             remote=json.loads(completed.stdout)
             self.assertEqual(len(report['signals']),len(remote['signals']))
             for a,b in zip(report['signals'],remote['signals']):
-                for key in ('direction','pinbar_direction','pivot2','candle_at','confirmed_at','open','close','body','upper_wick','lower_wick','version'):
+                for key in ('direction','pinbar_direction','pinbar_relation','pivot2','candle_at','confirmed_at','open','close','body','upper_wick','lower_wick','version'):
                     self.assertEqual(a[key],b[key],key)
                 self.assertEqual(a['forward'],b['forward'])
             s=report['signals'][0]

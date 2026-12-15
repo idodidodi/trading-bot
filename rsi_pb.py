@@ -1,4 +1,4 @@
-"""RSI candle-close divergence followed by exactly one opposite shape-only pinbar."""
+"""RSI candle-close divergence followed by a same- or opposite-direction next-candle pinbar."""
 from dataclasses import asdict
 from datetime import datetime, timedelta, time, timezone
 import hashlib
@@ -15,7 +15,7 @@ def load_rules(rsi=None):
     from pin_bars import load_rules as pin_rules
     pin = pin_rules()
     rules = dict(rsi=rsi or rsi_rules(), ratio=pin['ratio'], max_short_wick_ratio=pin['max_short_wick_ratio'],
-                 seed='RSI candle-close divergence; next candle only; opposite wick shape; no EMA filters')
+                 seed='RSI candle-close divergence; next candle only; same or opposite wick shape; no EMA filters')
     rules['version'] = 'rsi-pb-v1-' + hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()[:16]
     return rules
 
@@ -95,9 +95,10 @@ def setups(candles, rules, source, symbol, timeframe):
 def qualify(setup, bar):
     rules = setup['rules']
     bias = direction(bar,rules['ratio'],rules['max_short_wick_ratio'])
-    if not bias or bias == setup['direction']:
+    if not bias:
         return None
-    return setup | dict(pinbar_direction=bias,candle_at=bar.start,confirmed_at=bar.end,
+    return setup | dict(pinbar_relation='same' if bias == setup['direction'] else 'opposite',
+                        pinbar_direction=bias,candle_at=bar.start,confirmed_at=bar.end,
                         open=bar.open,high=bar.high,low=bar.low,close=bar.close,
                         body=abs(bar.open-bar.close),lower_wick=min(bar.open,bar.close)-bar.low,
                         upper_wick=bar.high-max(bar.open,bar.close))
@@ -255,7 +256,7 @@ def message(signal):
         return f"{opened:%d.%m.%y %H:%M}–{closed.strftime('%H:%M' if opened.date()==closed.date() else '%d.%m.%y %H:%M')}"
     refs = signal['divergences']
     lines = [f"{signal['direction'].upper()} RSI + PB",f"{signal['symbol']} · {signal['timeframe']}",
-             f"Opposite pinbar: {signal['pinbar_direction'].upper()}"]
+             f"{'Same-direction' if signal['pinbar_direction'] == signal['direction'] else 'Opposite-direction'} pinbar: {signal['pinbar_direction'].upper()}"]
     for ref in refs[:3]:
         lines.append(f"RSI: {ref['rsi1']:.2f} → {ref['rsi2']:.2f} · Price: {ref['price1']:g} → {ref['price2']:g}")
         lines.append('Reference: '+candle_range(ref['pivot1'],ref['pivot1_closed_at']))
