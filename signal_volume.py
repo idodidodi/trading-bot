@@ -27,6 +27,15 @@ def _bar_type():
         # includes these auxiliary fields.
         __slots__ = ('volume', 'volume_type', 'volume_source')
 
+        # A volume observation does not change the identity of a price bar.
+        def __eq__(self, other):
+            if not isinstance(other, Candle):
+                return NotImplemented
+            return (self.start, self.end, self.open, self.high, self.low, self.close) == (
+                other.start, other.end, other.open, other.high, other.low, other.close)
+
+        __hash__ = Candle.__hash__
+
     return VolumeBar
 
 

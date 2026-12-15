@@ -64,6 +64,10 @@ class Observations(unittest.TestCase):
         with_volume = priced(bars,{})
         self.assertEqual([asdict(b) for b in bars],[asdict(b) for b in with_volume])
         self.assertEqual(vars(bars[0]),vars(with_volume[0]))
+        self.assertEqual(bars, with_volume)
+        self.assertEqual(with_volume, bars)
+        self.assertEqual({bars[0], with_volume[0], priced(bars[:1], {0:30})[0]}, {bars[0]})
+        self.assertNotEqual(bars[0], with_volume[1])
         for provisional in (False, True):
             args = load_rules(),'kraken:Kraken:NEAR/USD','4h'
             self.assertEqual(detect(bars,*args,provisional=provisional),

@@ -97,7 +97,7 @@
   },
   "signal_volume.py": {
     "before": null,
-    "after": "c79460ca4adabf9d481279fdaf3ead0ad7c08c0c45d2a2027e89b2676e5e6590"
+    "after": "64c38fa29070999a8bc4ffe56cb4c8a1dd3e06a3449ff3e9ee9718805dec0be3"
   },
   "volume_backfill.py": {
     "before": null,
