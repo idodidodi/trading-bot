@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Signal Performance Reviewer</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="review.js"></script>
+  <script defer src="dashboard.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">TELEGRAM REPORTS</div>
+      <h1>Signal Performance <span>Reviewer</span></h1>
+    </div>
+    <span class="badge">Read-only · Sample data</span>
+  </header>
+  <div class="tools">
+    <label>Open review snapshot <input id="snapshot" type="file" accept=".json,application/json"></label>
+    <button id="samples" hidden>Show sample data</button>
+  </div>
+  <p role="alert" id="error"></p>
+  <p class="notice">Simulated signal results only. No trades were placed. All times are UTC on 15 Dec 2026.</p>
+  <main>
+    <nav aria-label="Telegram report group" id="groups"></nav>
+    <div id="views" role="group" aria-label="Review status"></div>
+    <p class="rules">Stop loss <b>0.5%</b> · At <b>+1%</b>, take profit on half and track the rest with a <b>0.5%</b> trailing stop.</p>
+    <section aria-live="polite" id="results"></section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh signal reviews every minute
+
+[Timer]
+OnStartupSec=10
+OnUnitActiveSec=60
+AccuracySec=2
+
+[Install]
+WantedBy=timers.target

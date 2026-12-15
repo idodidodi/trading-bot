@@ -39,3 +39,11 @@ await copyFile(resolve(root, 'web/index.html'), resolve(out, 'index.html'));
 await writeFile(resolve(out, 'web/config.js'), 'window.DASHBOARD_CONFIG = ' + JSON.stringify(config) + ';\n');
 await writeFile(resolve(out, 'web/version.json'), JSON.stringify(await buildManifest(root)));
 console.log(`Built static dashboard in dist/ (${assets.length + 2} public files).`);
+
+if (clerkMode) {
+  const reviewer = resolve(out, 'signal-reviewer');
+  await mkdir(reviewer);
+  for (const file of ['hosted.html','hosted.js','dashboard.js','review.js','style.css']) {
+    await copyFile(resolve(root, 'signal-reviewer', file), resolve(reviewer, file === 'hosted.html' ? 'index.html' : file));
+  }
+}

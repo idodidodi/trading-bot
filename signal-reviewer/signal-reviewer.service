@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only Telegram signal performance snapshot
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/apps/signal-reviewer
+EnvironmentFile=%h/.config/FamilyTradingBotPostgres/reviewer.env
+ExecStart=%h/apps/trading-bot-postgres/.venv/bin/python -B refresh.py
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+TimeoutStartSec=45

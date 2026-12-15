@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Signal Performance Reviewer</title>
+  <link rel="stylesheet" href="/signal-reviewer/style.css">
+  <script defer src="/web/config.js"></script>
+  <script defer src="/web/clerk-session.js"></script>
+  <script defer src="/signal-reviewer/review.js"></script>
+  <script defer src="/signal-reviewer/dashboard.js"></script>
+  <script defer src="/signal-reviewer/hosted.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <a class="eyebrow" href="/">← DASHBOARD</a>
+      <h1>Signal Performance <span>Reviewer</span></h1>
+    </div>
+    <span class="badge">Read-only · Last 7 days</span>
+    <div id="clerk-account"></div>
+  </header>
+  <div id="login" hidden></div>
+  <p role="alert" id="error"></p>
+  <p class="notice" role="status">Checking dashboard access…</p>
+  <main hidden>
+    <nav aria-label="Telegram report group" id="groups"></nav>
+    <div id="views" role="group" aria-label="Review status"></div>
+    <p class="rules">Stop loss <b>0.5%</b> · At <b>+1%</b>, take profit on half and track the rest with a <b>0.5%</b> trailing stop.</p>
+    <section aria-live="polite" id="results"></section>
+  </main>
+</body>
+</html>

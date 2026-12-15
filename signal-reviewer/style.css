@@ -1,0 +1,69 @@
+:root {
+  color-scheme: dark;
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e8edf7;
+  background: #10151f;
+  --muted: #aebed4;
+  --accent: #85ddc2;
+}
+* { box-sizing: border-box }
+body { max-width: 1160px; margin: auto; padding: 32px 42px }
+header, .heading, .return, nav, #views {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+}
+header { justify-content: space-between; margin-bottom: 20px }
+.eyebrow { font-size: 11px; letter-spacing: 2px; color: #89e0cf }
+h1 { font-size: 28px; margin: 6px 0 0; line-height: 1.2 }
+h1 span { color: var(--muted); font-weight: 400 }
+.badge, .pill {
+  border: 1px solid #465975; border-radius: 24px;
+  font-size: 12px; padding: 4px 10px; color: #c8d6eb;
+}
+.badge { padding: 8px 14px; border-color: #6b7690 }
+.notice, .rules, details, .range, small, dt { color: var(--muted); font-size: 13px }
+.notice { margin: 0; padding: 14px 18px; background: #1c2533; border-radius: 10px }
+nav { margin: 22px 0 16px }
+button {
+  cursor: pointer; border: 1px solid #40506b; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; padding: 10px 18px;
+}
+button:hover, summary:hover { color: white; background: #293b55 }
+button[aria-pressed=true] { background: #28483f; border-color: #75cbb4; color: #a1eed7 }
+#views { padding-bottom: 12px; border-bottom: 1px solid #314158; gap: 8px }
+#views button { padding: 7px 14px; font-size: 14px }
+.rules { margin: 16px 0 }
+b { color: #e8edf7 }
+article {
+  padding: 20px 24px; background: #18212f; border: 1px solid #29374b;
+  border-radius: 14px; margin-bottom: 16px; font-variant-numeric: tabular-nums;
+}
+h2 { margin: 0; font-size: 19px }
+.heading small { margin-left: auto }
+.return { margin: 10px 0 2px; gap: 8px }
+strong { font-size: 20px }
+.gain { color: var(--accent) }
+.loss { color: #ffac9f }
+dl {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+  padding: 12px 16px; background: #101925; border-radius: 8px; margin: 14px 0 10px;
+}
+dd { margin: 3px 0 0; font-weight: 600 }
+summary { cursor: pointer; width: fit-content; color: #bad1eb }
+details p { margin: 8px 0 0 }
+@media (max-width: 700px) {
+  body { padding: 20px 14px }
+  article { padding: 15px }
+  dl { grid-template-columns: repeat(2, 1fr) }
+  h1 { font-size: 24px }
+  .heading { gap: 6px }
+  .heading small, .return small { width: 100% }
+  .return { row-gap: 0 }
+  #views button { padding: 8px 10px }
+}
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px }
+.tools label { color: var(--muted); font-size: 14px; min-width: 0 }
+input[type=file] { max-width: 100%; font: inherit }
+input::file-selector-button { background: #25334b; color: #e8edf7; border: 1px solid #40506b; padding: 8px; border-radius: 7px; cursor: pointer }
+#error { color: #ffac9f }
+#error:empty { display: none }
+h2, button, small { overflow-wrap: anywhere }
