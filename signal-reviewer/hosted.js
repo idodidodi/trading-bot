@@ -16,9 +16,14 @@ async function refresh(session) {
   busy = true;
   try {
     const snapshot = await session.request('/api/signal-reviews', {});
+    if (snapshot.lowerGzip && typeof DecompressionStream === 'function') {
+      const bytes = Uint8Array.from(atob(snapshot.lowerGzip), ch => ch.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      snapshot.lower = await new Response(stream).json();
+    }
     if (invalidated) return;
     loadSnapshot(snapshot);
-    notice.textContent = `Simulated signal results · Updated ${stamp(snapshot.asOf)} UTC · Checks every minute. Prices start at the confirmation close and use closed candles on each signal’s timeframe. No trades were placed.`;
+    notice.textContent = `Simulated signal results · Updated ${stamp(snapshot.asOf)} UTC · Checks every minute. Prices start at the confirmation close. ${snapshot.lower ? 'Ambiguous candles are checked down to 1m where available.' : 'Finer candles unavailable.'} No trades were placed.`;
     panel.hidden = false;
   } catch {
     clearReviews('Signal reviews unavailable. Retrying automatically. Check your dashboard access if this persists.');

@@ -43,11 +43,17 @@ class SnapshotTest(unittest.TestCase):
             for i, prices in enumerate([(100, 100, 100, 100), (100, 101.2, 99.9, 101)]):
                 db.execute("INSERT INTO candle_cache VALUES('TEST','5m',%s,%s,%s,%s,%s,%s)",
                            (at+(i-1)*300000, at+i*300000, *prices))
+            for feed in ["TEST", "OTHER"]:
+                db.execute("INSERT INTO candle_cache VALUES(%s,'1m',%s,%s,100,100,99,99)",
+                           (feed, at, at+60000))
             db.commit()
             data = snapshot(db, "123", 7)
             self.assertEqual(db.execute("SHOW transaction_read_only").fetchone()[0], "on")
             self.assertEqual([len(g["signals"]) for g in data["groups"]], [1, 1])
             self.assertEqual(len(next(iter(data["candles"].values()))), 2)
+            feed = data["groups"][0]["signals"][0]["feedKey"]
+            self.assertEqual(list(data["lower"]), [feed])
+            self.assertEqual(data["lower"][feed]["1m"], [(at, at+60000, 100, 100, 99, 99)])
             self.assertNotIn("-12345", json.dumps(data))
             db.rollback()
             self.assertFalse(any(g["signals"] for g in snapshot(db, "456", 7)["groups"]))

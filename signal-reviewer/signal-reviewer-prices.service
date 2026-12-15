@@ -1,0 +1,10 @@
+[Unit]
+Description=Public Kraken candle history for signal reviews
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/apps/signal-reviewer
+ExecStart=/usr/bin/python3 -B public_prices.py
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=210

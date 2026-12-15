@@ -47,7 +47,33 @@ def candidates(db, since):
             yield f"notification:{strategy}:{key}", strategy, json.loads(payload)
 
 
-def snapshot(db, bot_id, days):
+FRAMES = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240}
+
+
+def finer_series(db, series, now, public):
+    # Share each finer series across all parent timeframes for the same feed.
+    windows = {}
+    for (feed, timeframe), at in series.items():
+        for frame, minutes in FRAMES.items():
+            if minutes < FRAMES.get(timeframe, 1440):
+                key = feed, frame
+                windows[key] = min(at, windows.get(key, at))
+    lower = {}
+    for (feed, frame), at in windows.items():
+        bars = {row[0]: row for row in public.get(feed, {}).get(frame, [])
+                if row[0] >= at and row[1] <= now}
+        # Prefer the scanner's exact same feed when both sources have a bar.
+        for row in db.execute("""
+            SELECT start,"end",open,high,low,close FROM bot_runtime.candle_cache
+            WHERE feed=%s AND timeframe=%s AND start >= %s AND "end" <= %s
+        """, (feed, frame, at, now)):
+            bars[row[0]] = row
+        if bars:
+            lower.setdefault(digest(feed), {})[frame] = [bars[t] for t in sorted(bars)]
+    return lower
+
+
+def snapshot(db, bot_id, days, public=None):
     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     db.execute("SET LOCAL statement_timeout = '15s'")
     now = db.execute("SELECT floor(extract(epoch from now())*1000)::bigint").fetchone()[0]
@@ -83,7 +109,7 @@ def snapshot(db, bot_id, days):
         series[pair] = min(at, series.get(pair, at))
         rows[chats[event]].append(dict(symbol=signal["symbol"].split(":")[-1],
             strategy=strategy, direction=signal["direction"], timeframe=timeframe, at=at,
-            series=digest(json.dumps(pair))))
+            series=digest(json.dumps(pair)), feedKey=digest(feed)))
     candles = {}
     for pair, start in series.items():
         candles[digest(json.dumps(pair))] = db.execute("""
@@ -95,7 +121,8 @@ def snapshot(db, bot_id, days):
     for index, chat in enumerate(sorted(set(labels) | set(rows)), 1):
         groups.append(dict(name=" / ".join(labels[chat]) or f"Report group {index}",
                            signals=sorted(rows[chat], key=lambda row: -row["at"])))
-    return dict(version=1, asOf=now, groups=groups, candles=candles)
+    return dict(version=1, asOf=now, groups=groups, candles=candles,
+                lower=finer_series(db, series, now, public or {}))
 
 
 if __name__ == "__main__":

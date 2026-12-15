@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh closed minute bars for signal reviews
+
+[Timer]
+OnStartupSec=10
+OnUnitActiveSec=5min
+AccuracySec=10
+
+[Install]
+WantedBy=timers.target
