@@ -84,9 +84,9 @@ function createFilters(host, refresh) {
     button.onclick = callback;
     return button;
   }
-  return function apply(name, rows, mode) {
-    host.hidden = name === undefined;
-    if (host.hidden) return [];
+  return function apply(name, rows, mode, showControls = true) {
+    if (showControls) host.hidden = name === undefined;
+    if (name === undefined) return [];
     const key = JSON.stringify([mode, name]);
     const storageKey = 'review-filters:' + (window.Clerk?.session?.id || 'offline') + ':' + key;
     if (!states.has(key)) {
@@ -98,6 +98,7 @@ function createFilters(host, refresh) {
       states.set(key, valid ? saved : {frames: [], conditions: []});
     }
     const state = states.get(key);
+    if (!showControls && !state.frames.length && !state.conditions.length) return rows;
     const fields = {...filterFields}, types = {};
     for (const field in fields) types[field] = numericFields.has(field) ? 'number' : dateFields.has(field) ? 'date' : 'text';
     for (const row of rows) {
@@ -116,12 +117,13 @@ function createFilters(host, refresh) {
       }
     }
     for (const {field} of state.conditions) fields[field] ??= field.slice(5) + ' (unavailable)';
+    const filtered = rows.filter(row => matchesFilters(row,state,types));
+    if (!showControls) return filtered;
     try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* in-memory only */ }
     const frames = [...new Set([...rows.map(row => row.timeframe).filter(Boolean), ...state.frames])];
     const order = ['1m','5m','15m','30m','1h','4h','daily','weekly','monthly'];
     frames.sort((a,b) => order.indexOf(a)-order.indexOf(b));
     const next = JSON.stringify([key,frames,fields,!!state.frames.length,state.conditions.map(c=>[c.field,c.op])]);
-    const filtered = rows.filter(row => matchesFilters(row,state,types));
     if (current !== rows || next !== signature) {
       current = rows;
       signature = next;
@@ -199,4 +201,14 @@ function createFilters(host, refresh) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = {matchesFilters,filterValue};
+function winRateLabel(rows) {
+  let wins = 0, total = 0;
+  for (const {r} of rows) {
+    if (!r.complete || !Number.isFinite(r.percent)) continue;
+    total++;
+    if (r.percent > 0) wins++;
+  }
+  return total ? `Win rate ${(100 * wins / total).toFixed(1)}% · ${wins}/${total}` : 'Win rate unavailable';
+}
+
+if (typeof module !== 'undefined') module.exports = {matchesFilters,filterValue,winRateLabel};

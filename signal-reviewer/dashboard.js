@@ -126,13 +126,18 @@ function openHideMenu(event, button, name) {
 function buildGroupTabs() {
   const names = Object.keys(groups);
   const current = [...tabs.querySelectorAll('.report-group')];
-  if (current.length === names.length && names.every((name, i) => current[i].textContent === name)) return;
+  if (current.length === names.length && names.every((name, i) => current[i].dataset.group === name)) return;
   context.hidePopover();
   tabs.replaceChildren();
   options.replaceChildren(options.querySelector('strong'));
   for (const name of names) {
     const button = addButton(tabs, name, () => { group = name; });
     button.className = 'report-group';
+    button.dataset.group = name;
+    const rate = document.createElement('span');
+    rate.className = 'win-rate';
+    rate.title = 'Profitable signals / completed signals with a known return, after filters';
+    button.append(rate);
     button.oncontextmenu = event => openHideMenu(event, button, name);
     const label = document.createElement('label');
     const box = document.createElement('input');
@@ -156,13 +161,17 @@ document.addEventListener('keydown', event => {
 window.addEventListener('blur', () => context.hidePopover());
 
 function render() {
+  const rows = filterRows(group, groups[group], sourceMode);
   const boxes = options.querySelectorAll('input');
   tabs.querySelectorAll('.report-group').forEach((button, i) => {
-    button.hidden = !visibleGroup(button.textContent);
+    const name = button.dataset.group;
+    button.hidden = !visibleGroup(name);
     boxes[i].checked = !button.hidden;
-    button.setAttribute('aria-pressed', button.textContent === group);
+    button.setAttribute('aria-pressed', name === group);
+    if (button.hidden) return;
+    const filtered = name === group ? rows : filterRows(name, groups[name], sourceMode, false);
+    button.querySelector('.win-rate').textContent = winRateLabel(filtered);
   });
-  const rows = filterRows(group, groups[group], sourceMode);
   views.hidden = group === undefined;
   if (group === undefined) {
     results.textContent = 'All groups are hidden. Choose ••• to show a tab.';

@@ -68,6 +68,8 @@ input::file-selector-button { background: #25334b; color: #e8edf7; border: 1px s
 #error:empty { display: none }
 h2, button, small { overflow-wrap: anywhere }
 #views[hidden], .report-group[hidden] { display: none }
+.win-rate { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+.report-group[aria-pressed=true] .win-rate { color: inherit }
 .group-menu { position: relative; margin-left: auto; align-self: center }
 .group-menu summary {
   list-style: none; border: 1px solid #40506b; border-radius: 8px;
