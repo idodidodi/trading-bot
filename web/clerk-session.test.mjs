@@ -47,3 +47,10 @@ test('API permission failures are not presented as data',async()=>{
  const s=setup(),auth=await s.create();s.respond(async()=>({ok:false,status:403,json:async()=>({error:'Not authorized'})}));
  await assert.rejects(auth.request('/api/logs'),/Not authorized/);
 });
+test('optional settings origin is limited to approved operations',async()=>{
+ const s=setup();s.config.configOrigin='https://settings.example.com';const auth=await s.create();
+ for(const path of ['/api/assets','/api/telegram-alerts','/api/findings','/api/colmex'])
+   await auth.request(path);
+ assert.deepEqual(s.requests.map(([url])=>new URL(url).hostname),
+   ['api.example.com','settings.example.com','settings.example.com','api.example.com','api.example.com']);
+});

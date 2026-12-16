@@ -192,7 +192,10 @@ async function loadAssets(){state=await request('/api/assets');content.replaceCh
  const form=node('form'),input=node('input');input.name='tickers';input.placeholder='NVDA, EURUSD, BTCUSD';input.required=true;input.maxLength=10000;form.append(input,node('button','Add tickers'));form.onsubmit=async e=>{e.preventDefault();await mutate({action:'bulk',tickers:input.value});};if(state.sync?.error)content.append(node('p','Sync: '+state.sync.error));
  if(!online&&state.configuration_conflict)content.append(button('Use online configuration',()=>mutate({action:'accept_online'})));
  if(!online&&state.conflicts)content.append(node('p',`${state.conflicts} sync conflicts retained for review. Pending local edits are preserved.`));
- await loadColmexRequests(content);
+ if(clerkMode && config.configOrigin){
+  content.append(node('p','Cloud changes take effect after Linux synchronizes. Live coverage may be unavailable.'));
+  void loadColmexRequests(content);
+ }else await loadColmexRequests(content);
  content.append(form,node('p',`Candle timeframes are independent per asset. Polling interval: ${state.config.poll_seconds/3600} hours.`));
  if(state.config.weekly_stock_screen?.enabled){
   const stocks=state.weekly_stock_selection;
@@ -563,6 +566,7 @@ async function openVersions(){
  const near=node('div'),personal=node('div'),routing=node('div'),development=node('div'),chasing=node('div'),automatic=node('div'),versions=node('section');
  versions.append(node('h3','Versions'),settingsLoading('Checking versions…'));
  panel.replaceChildren(near,personal,chasing,automatic,routing,development,versions);
+ if(clerkMode && config.configOrigin)panel.prepend(node('p','Cloud saves are pending until Linux synchronizes. Existing settings remain active while disconnected.'));
  if(!dialog.open)dialog.showModal();
  async function loadSettings(target,label,load){
   const loading=settingsLoading(label);target.append(loading);

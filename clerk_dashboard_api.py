@@ -75,6 +75,11 @@ class Gateway:
         if (not isinstance(operation, str) or len(operation)>4096 or not operation.startswith('/api/')
                 or urlsplit(operation).fragment or not isinstance(inputs, dict)):
             raise ValueError('Invalid operation')
+        if (os.environ.get('CONFIG_AUTHORITY') == 'neon' and inputs and
+                operation.split('?', 1)[0] in {
+                    '/api/assets', '/api/telegram-routing', '/api/near-alerts', '/api/telegram-alerts',
+                    '/api/chasing-settings', '/api/chasing-registration', '/api/crypto-auto-chase-settings'}):
+            raise MembershipError('Reload the dashboard to edit configuration')
         csv_replay = urlsplit(operation).path == '/api/csv-backtests' and bool(inputs)
         rpc_inputs = {'action':'authorize'} if csv_replay else inputs
         with self.connect() as db:

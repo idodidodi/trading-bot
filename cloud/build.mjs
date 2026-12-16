@@ -17,6 +17,12 @@ const config = clerkMode ? {
   publishableKey: process.env.DASHBOARD_PUBLISHABLE_KEY || defaults.publishableKey,
   installationId: process.env.DASHBOARD_INSTALLATION_ID || defaults.installationId,
 };
+if (clerkMode && process.env.DASHBOARD_CONFIG_ORIGIN) {
+  const target = new URL(process.env.DASHBOARD_CONFIG_ORIGIN);
+  if (target.protocol !== 'https:' || target.origin !== process.env.DASHBOARD_CONFIG_ORIGIN)
+    throw Error('Expected HTTPS configuration origin');
+  config.configOrigin = target.origin;
+}
 const url = new URL(clerkMode ? config.apiOrigin : config.supabaseUrl);
 if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
   throw new Error('Dashboard Supabase URL must be an HTTPS origin');

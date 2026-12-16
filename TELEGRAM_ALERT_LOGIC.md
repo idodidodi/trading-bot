@@ -1,5 +1,26 @@
 # Telegram alert logic — canonical reference
 
+## Optional configuration replication — last reviewed 2026-12-16
+
+Local prototype only. Production still uses Linux PostgreSQL. With the opt-in
+Clerk settings origin, the Worker calls the existing per-user, group and owner
+validators in a configuration-only database. See `cloud/neon/schema.py`,
+`cloud/neon/gateway.mjs` and `web/clerk-session.js`. The Linux API rejects
+writes to these routes when CONFIG_AUTHORITY=neon (clerk_dashboard_api.py).
+
+A successful cloud save does not acknowledge scanner application. The bridge
+(`cloud/neon/sync.py`, `local.sql`) copies route, recipient, personal enable,
+silent, quiet-hour, NEAR enrollment and timeframe, chasing and asset settings
+atomically into the existing Linux tables. It preserves the scanner's applied
+revision and runs the existing asset projection trigger. The receiver reads
+the latest snapshot on notification or reconnect. Intermediate revisions can
+be skipped. A disconnect, quota exhaustion, conflicting edit or unsupported
+deletion leaves prior local settings in force, including any previously enabled
+delivery or automatic chasing. Never rely on an offline change as an emergency
+stop. No queue, delivery history, deduplication state or credentials are copied.
+Colmex selections remain validated on Linux. The sync process never starts a
+scanner, sends an alert or places an order.
+
 ## Informational signal volume — last reviewed 2026-12-15
 
 Local implementation pending publication. Apply `cloud/signal-volume.sql` after

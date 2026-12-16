@@ -18,6 +18,9 @@
   const domain=decoded.slice(0,-1),apiOrigin=origin(config.apiOrigin);
   await bundle(document,`https://${domain}/npm/@clerk/ui@1/dist/ui.browser.js`);
   await bundle(document,`https://${domain}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,key);
+  const settingsOrigin=config.configOrigin && origin(config.configOrigin);
+  const settingsPaths=new Set(['assets','near-alerts','telegram-alerts','telegram-routing',
+   'chasing-settings','chasing-registration','crypto-auto-chase-settings'].map(name=>'/api/'+name));
   const clerk=window.Clerk;
   await clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
   let sessionId=clerk.session?.id||null,generation=0;
@@ -35,12 +38,24 @@
     if(!token||initial!==generation||clerk.session?.id!==sid)throw Error('Your session changed. Please retry.');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
     try{
-     const response=await fetch(apiOrigin+'/api/dashboard',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({installation:config.installationId,operation:path,input:body||{}}),signal:controller.signal,credentials:'omit',redirect:'error'});
+     const target=settingsOrigin && settingsPaths.has(path)?settingsOrigin:apiOrigin;
+     const includeRuntime=settingsOrigin && !body && ['/api/assets','/api/chasing-settings'].includes(path);
+     const runtime=includeRuntime ? fetch(apiOrigin+'/api/dashboard',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({installation:config.installationId,operation:'/api/config-runtime',input:{section:path}}),
+      signal:controller.signal,credentials:'omit',redirect:'error'
+     }).then(r=>r.ok?r.json():null).catch(()=>null):null;
+     const response=await fetch(target+'/api/dashboard',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({installation:config.installationId,operation:path,input:body||{}}),signal:controller.signal,credentials:'omit',redirect:'error'});
      const result=await response.json();
+     if(includeRuntime && response.ok){
+      const live=await Promise.race([runtime,new Promise(resolve=>setTimeout(()=>resolve(null),800))]);
+      if(live && !live.error)Object.assign(result,live);
+      else if(path==='/api/assets')result.applied_revision='unknown (Linux unavailable)';
+     }
      if(initial!==generation||clerk.session?.id!==sid)throw Error('Your session changed. Please retry.');
      if(!response.ok||result.error)throw Error(response.status===401?'Your session expired. Please sign in again.':result.error||'Request failed');
      return result;
-    }finally{clearTimeout(timer);}
+    }finally{clearTimeout(timer);controller.abort();}
    }
   };
   const login=document.getElementById('login');login.replaceChildren();login.hidden=session.signedIn();
