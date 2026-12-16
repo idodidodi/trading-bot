@@ -8,6 +8,10 @@ class Element {
  append(...children){this.children.push(...children);if(this.tag==='select'&&this.value===undefined)this.value=children[0]?.value||'';}
  prepend(...children){this.children.unshift(...children);}
  replaceChildren(...children){this.children=children;}
+ querySelector(selector){return descendants(this).find(e=>selector==='.'+e.className);}
+ insertBefore(child,anchor){this.children=this.children.filter(c=>c!==child);this.children.splice(this.children.indexOf(anchor),0,child);}
+ removeAttribute(name){delete this.attrs[name];}
+ focus(){}
  setAttribute(k,v){this.attrs[k]=v;}
  addEventListener(k,fn){this.listeners[k]=fn;}
  showModal(){this.open=true;}
@@ -186,4 +190,53 @@ test('stale Colmex catalogue allows existing pair removal but hides new pair cho
  await vm.runInContext("loadColmexRequests(document.getElementById('content'))",context);
  assert.equal(descendants(get('content')).filter(e=>e.tag==='input').length,1);
  assert.match(text(get('content')),/unavailable or stale/);
+});
+
+test('portfolio renders a page without editors and combines filters with search',async()=>{
+ const assets=[asset,...Array.from({length:55},(_,i)=>({...asset,id:'ABC'+i,provider:'alpaca',market:'stock',symbol:'ABC'+i,enabled:false}))];
+ const {context,get}=setup({...settings,config:{assets}});
+ await vm.runInContext('loadAssets()',context);
+ const all=()=>descendants(get('content'));
+ const rows=()=>all().filter(el=>el.className==='asset-grid asset-line');
+ assert.equal(rows().length,25);
+ assert.equal(all().filter(el=>el.tag==='fieldset').length,0);
+ const search=all().find(el=>el.type==='search');
+ search.value='abc54';search.oninput();
+ assert.equal(rows().length,1);
+ assert.equal(rows()[0].attrs['aria-label'],'Edit ABC54');
+ const provider=all().find(el=>el.attrs['aria-label']==='Provider');
+ provider.value='twelvedata';provider.onchange();
+ assert.equal(rows().length,0);
+ all().find(e=>e.textContent==='Reset').onclick();
+ assert.equal(rows().length,25);
+ all().find(e=>e.textContent==='Enabled 1').onclick();
+ assert.equal(rows().length,1);
+ assert.equal(rows()[0].attrs['aria-label'],'Edit BTCUSD');
+});
+
+test('reference feeds require an explicit supported replacement and cannot be silently converted',async()=>{
+ const {context,get,requests}=setup({...settings,config:{assets:[{...asset,enabled:false,provider:'velotrade_reference'}]}});
+ await vm.runInContext('loadAssets()',context);
+ const all=()=>descendants(get('content'));
+ all().find(el=>el.attrs['aria-label']==='Edit BTCUSD').onclick();
+ assert.equal(all().find(el=>el.attrs['aria-label']==='Primary provider').value,'velotrade_reference');
+ all().find(el=>el.textContent==='Save changes').onclick();
+ assert.match(text(get('content')),/Select a supported provider/);
+ assert.ok(!requests.some(r=>r.body?.action));
+});
+
+test('portfolio editor saves with the original revision and protects timeframe overrides',async()=>{
+ const {context,get,requests}=setup(settings);
+ await vm.runInContext('loadAssets()',context);
+ const all=()=>descendants(get('content'));
+ all().find(el=>el.attrs['aria-label']==='Edit BTCUSD').onclick();
+ all().find(el=>el.textContent==='Scan enabled').children[0].checked=false;
+ all().find(el=>el.textContent==='Save changes').onclick();
+ await new Promise(resolve=>setImmediate(resolve));
+ const save=requests.find(r=>r.body?.action==='save').body;
+ assert.equal(save.revision,17);
+ assert.equal(save.asset.enabled,false);
+ assert.deepEqual(save.asset.timeframe_providers,asset.timeframe_providers);
+ assert.deepEqual(save.asset.scan_strategies,asset.scan_strategies);
+ assert.deepEqual(save.asset.timeframes,asset.timeframes);
 });

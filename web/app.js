@@ -187,38 +187,202 @@ async function loadColmexRequests(parent){
   else section.append(node('p','Scanner readiness has not been checked yet.'));
  }catch(error){section.append(node('p','Colmex requests unavailable: '+error.message));}
 }
-async function loadAssets(){state=await request('/api/assets');content.replaceChildren();
- content.append(node('h2','Live assets'),node('p',`Configuration ${state.revision}; scanner applied ${state.applied_revision}. New tickers are disabled drafts until you configure their data feed.`));
- const form=node('form'),input=node('input');input.name='tickers';input.placeholder='NVDA, EURUSD, BTCUSD';input.required=true;input.maxLength=10000;form.append(input,node('button','Add tickers'));form.onsubmit=async e=>{e.preventDefault();await mutate({action:'bulk',tickers:input.value});};if(state.sync?.error)content.append(node('p','Sync: '+state.sync.error));
- if(!online&&state.configuration_conflict)content.append(button('Use online configuration',()=>mutate({action:'accept_online'})));
- if(!online&&state.conflicts)content.append(node('p',`${state.conflicts} sync conflicts retained for review. Pending local edits are preserved.`));
- if(clerkMode && config.configOrigin){
-  content.append(node('p','Cloud changes take effect after Linux synchronizes. Live coverage may be unavailable.'));
-  void loadColmexRequests(content);
- }else await loadColmexRequests(content);
- content.append(form,node('p',`Candle timeframes are independent per asset. Polling interval: ${state.config.poll_seconds/3600} hours.`));
+const assetView={q:'',status:'All',market:'',provider:'',sort:'scan',page:0};
+const feeds={csv:'CSV files',twelvedata:'Twelve Data',kraken:'Kraken',oanda:'OANDA',tiingo:'Tiingo',alpaca:'Alpaca',fmp:'FMP',yahoo:'Yahoo',colmex:'Colmex MT4'};
+const strategyLabels={rsi:'RSI divergence','pin-bars':'Pin bars','bb-pin-bars':'BB pin bars','rsi-pb':'RSI + PB','ma-cross':'SMA 50/200'};
+const scanModes=a=>a.scan_strategies||['rsi','pin-bars','rsi-pb','ma-cross'];
+const feedLabel=p=>p==='velotrade_reference'?'VeloTrade reference':feeds[p]||p;
+function part(tag,cls,text){const el=node(tag,text);el.className=cls;return el;}
+function choice(label,options,value){
+ const el=node('select');el.setAttribute('aria-label',label);
+ for(const [key,name] of options){const option=node('option',name);option.value=key;el.append(option);}
+ el.value=value;return el;
+}
+function assetSheet(title,subtitle){
+ const dialog=part('dialog','asset-sheet'),head=node('header'),copy=node('div'),area=part('div','sheet-body'),foot=node('footer');
+ dialog.setAttribute('aria-label',title);copy.append(node('h2',title),node('small',subtitle));
+ const close=button('×',()=>dismiss());close.setAttribute('aria-label','Close');
+ const error=part('p','error');error.setAttribute('role','alert');
+ let dirty=false,busy=false;
+ function dismiss(){if(!busy&&(!dirty||window.confirm('Discard unsaved changes?')))dialog.close();}
+ dialog.oncancel=e=>{e.preventDefault();dismiss();};
+ dialog.oninput=()=>{dirty=true;};
+ dialog.onclose=()=>dialog.remove();
+ head.append(copy,close);dialog.append(head,area,error,foot);content.querySelector('.asset-hub').append(dialog);
+ const revision=state.revision;
+ async function commit(body){
+  if(busy)return;
+  busy=true;error.textContent='';foot.inert=true;area.inert=true;close.disabled=true;
+  dialog.setAttribute('aria-busy','true');
+  try{
+   const result=await request('/api/assets',{...body,revision});
+   dialog.close();
+   const notice=(result.results||[]).map(r=>r.ticker+' · '+r.status).join(', ')||'Saved';
+   if(body.action==='bulk')Object.assign(assetView,{status:'All',q:'',page:0,provider:'',market:'',sort:'new'});
+   try{await loadAssets();message(notice+(online?' · awaiting scanner sync':''));}
+   catch{message('Saved. Reload the page to see updated assets.',true);}
+  }catch(e){error.textContent=e.message;}
+  finally{busy=false;foot.inert=false;area.inert=false;close.disabled=false;dialog.removeAttribute('aria-busy');}
+ }
+ foot.append(button('Cancel',dismiss));
+ return {dialog,area,foot,error,commit};
+}
+function addAssets(){
+ const {dialog,area,foot,error,commit}=assetSheet('Add assets','New assets start with scanning off.');
+ const list=node('textarea');list.placeholder='NVDA, EURUSD, BTCUSD';list.rows=5;list.maxLength=10000;list.setAttribute('aria-label','Tickers');
+ const count=node('small','Separate tickers with commas or new lines. Up to 100 at a time.');
+ const tickers=()=>[...new Set(list.value.split(/[\s,;]+/).filter(Boolean).map(s=>s.toUpperCase()))];
+ list.oninput=()=>{count.textContent=tickers().length+' of 100 tickers';};
+ const add=button('Add as drafts',()=>{
+  const items=tickers();
+  if(!items.length||items.length>100){error.textContent='Enter 1 to 100 tickers.';return;}
+  commit({action:'bulk',tickers:items.join(',')});
+ });
+ add.className='asset-primary';area.append(list,count);foot.append(add);dialog.showModal();list.focus();
+}
+function editAsset(a,warning){
+ const {dialog,area,foot,error,commit}=assetSheet(a.id,[a.name,marketCategory(a)].filter(Boolean).join(' · '));
+ function group(title){
+  const field=node('fieldset');field.append(node('legend',title));area.append(field);return field;
+ }
+ function labeled(parent,title,control){const l=node('label',title);l.append(control);parent.append(l);return control;}
+ function check(parent,title,value){const c=node('input');c.type='checkbox';c.checked=!!value;return labeled(parent,title,c);}
+ const enabled=check(area,'Scan enabled',a.enabled);
+ if(warning)area.append(part('p','asset-warning',warning));
+ const strategy=group('Scan strategies'),modes={};
+ for(const [key,label] of Object.entries(strategyLabels))modes[key]=check(strategy,label,scanModes(a).includes(key));
+ strategy.append(node('small','SMA crosses always use daily candles.'));
+ if(a.strategy_timeframes)strategy.append(node('small','Existing timeframe limits · '+Object.entries(a.strategy_timeframes).map(([k,v])=>(strategyLabels[k]||k)+' '+v.join(', ')).join(' · ')));
+ const framesBox=group('Candle timeframes'),picks={},sources={};
+ const overrides=node('details');overrides.append(node('summary','Provider overrides by timeframe'));
+ for(const f of assetFrames){
+  picks[f]=check(framesBox,f,(a.timeframes||defaultAssetFrames).includes(f));
+  const current=a.timeframe_providers?.[f]||'';
+  const opts=Object.entries(feeds).filter(([k])=>k===current||!['csv','colmex',...(f==='monthly'?['kraken']:[])].includes(k));
+  sources[f]=labeled(overrides,f,choice(f+' candle provider',[['','Primary provider'],...opts],current));
+ }
+ framesBox.append(overrides);
+ const feed=group('Data feed'),opts=Object.entries(feeds);
+ if(!Object.hasOwn(feeds,a.provider))opts.unshift([a.provider,feedLabel(a.provider)]);
+ const provider=labeled(feed,'Primary provider',choice('Primary provider',opts,a.provider)),inputs={};
+ for(const [key,title] of [['symbol','Provider symbol'],['exchange','Exchange'],['tradingview_symbol','TradingView symbol']]){
+  const i=node('input');i.value=a[key]||'';i.maxLength=100;inputs[key]=labeled(feed,title,i);
+ }
+ const confirmed=check(feed,'I verified this provider feed',a.feed_confirmed);
+ for(const i of [provider,inputs.symbol,inputs.exchange,...Object.values(sources)])i.addEventListener('input',()=>{confirmed.checked=false;});
+ const note=node('small');
+ function hint(){note.textContent=({velotrade_reference:'Reference only. Select a supported feed to configure scanning.',csv:'CSV path · '+(a.path||'data/candles/{asset}-{timeframe}.csv'),kraken:'Use Kraken for 5m to weekly crypto. For monthly candles use Twelve Data with Kraken overrides.',colmex:'Use the exact broker symbol, Colmex-MT4 exchange and 1h, 4h or daily candles. Leave TradingView blank.',oanda:'Use OANDA exchange for forex. Credentials stay on Linux.'})[provider.value]||'Use EXCHANGE:TICKER for TradingView. Changing venues starts a new alert baseline.';}
+ hint();provider.onchange=hint;feed.append(note);
+ if(!Object.hasOwn(feeds,a.provider)){
+  area.insertBefore(feed,strategy);
+  if(!warning)feed.prepend(node('small','A supported provider is required to save changes.'));
+ }
+ const save=button('Save changes',()=>{
+  const timeframes=assetFrames.filter(f=>picks[f].checked),scan_strategies=Object.keys(modes).filter(k=>modes[k].checked);
+  if(!Object.hasOwn(feeds,provider.value)){error.textContent='Select a supported provider before saving this reference.';return;}
+  if(!timeframes.length||!scan_strategies.length){error.textContent='Select at least one strategy and one timeframe.';return;}
+  if(enabled.checked&&provider.value!=='csv'&&(!confirmed.checked||!inputs.symbol.value.trim())){error.textContent='Enter the provider symbol and verify the feed before enabling scans.';return;}
+  commit({action:'save',asset:{id:a.id,market:a.market,provider:provider.value,enabled:enabled.checked,scan_strategies,timeframes,
+   feed_confirmed:confirmed.checked,timeframe_providers:Object.fromEntries(assetFrames.filter(f=>sources[f].value).map(f=>[f,sources[f].value])),
+   ...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value.trim()]))}});
+ });
+ save.className='asset-primary';foot.append(save);
+ const remove=button('Remove',()=>{if(window.confirm('Remove '+a.id+' from the portfolio? This discards unsaved changes.'))commit({action:'remove',ticker:a.id});});
+ remove.className='asset-remove';foot.prepend(remove);dialog.showModal();
+}
+async function loadAssets(){
+ state=await request('/api/assets');
+ const v=assetView,root=part('section','asset-hub'),header=part('div','asset-heading'),title=node('div');
+ content.replaceChildren(root);
+ const list=state.config.assets.map(a=>({a,market:marketCategory(a),warning:coverageWarning(a),
+  search:[a.id,a.symbol,a.name,a.exchange,a.tradingview_symbol,a.velotrade_symbol,feedLabel(a.provider)].join(' ').toLowerCase()}));
+ const add=button('＋ Add assets',addAssets);add.className='asset-primary';
+ const revision=state.applied_revision,applied=revision===state.revision;
+ title.append(node('h2','Assets'),node('small',list.length+' in portfolio  ·  '+list.filter(x=>x.a.enabled).length+' enabled'));
+ const sync=part('span','asset-sync'+(applied?' is-current':''),applied?'Scanner synced · v'+revision:'Config v'+state.revision+' · Scanner '+(Number.isInteger(revision)?'v'+revision:'status unknown'));
+ const hours=state.config.poll_seconds/3600;
+ sync.title=(hours?'Scanner polling interval · '+hours+(hours===1?' hour. ':' hours. '):'')+'Changes apply after synchronization.';
+ header.append(title,sync,add);root.append(header);
+ if(state.sync?.error)root.append(part('p','error',state.sync.error));
+ if(!online&&state.configuration_conflict)root.append(button('Use online configuration',async()=>{
+  try{await request('/api/assets',{action:'accept_online',revision:state.revision});await loadAssets();}catch(e){message(e.message,true);}
+ }));
+ if(!online&&state.conflicts)root.append(node('p',state.conflicts+' conflicts retained for review. Pending edits are preserved.'));
+ const views=part('div','asset-views'),portfolio=node('section'),colmex=node('section'),weekly=node('section');
+ const sections=[['Portfolio',portfolio],['Colmex requests',colmex]];
+ if(state.config.weekly_stock_screen?.enabled)sections.push(['Stock screen',weekly]);
+ function switchView(panel){
+  sections.forEach(([,el],i)=>{el.hidden=el!==panel;views.children[i].setAttribute('aria-pressed',String(el===panel));});
+  if(panel===colmex&&!colmex.children.length)void loadColmexRequests(colmex);
+ }
+ for(const [label,panel] of sections)views.append(button(label,()=>switchView(panel)));
+ root.append(views,portfolio,colmex,weekly);switchView(portfolio);
  if(state.config.weekly_stock_screen?.enabled){
   const stocks=state.weekly_stock_selection;
-  content.append(node('h3','Daily weekly-candle stock screen'),node('p','Ten S&P 400/500 stocks touching the upper Bollinger Band and ten touching the lower band in the last five completed weekly candles are selected at 08:00 Israel time. Picks stay unique on weekdays within each calendar week; the same stock can return next week. Only actual band touches qualify.'));
-  if(stocks){content.append(node('p',`${stocks.day} · week of ${stocks.week} · ${stocks.status}${stocks.reason?' · '+stocks.reason:''}`));for(const side of ['upper','lower'])content.append(selectionTable([side==='upper'?'Upper BB':'Lower BB','Ticker','Distance from band (%)'],(stocks.selected?.[side]||[]).map(row=>[side,row.symbol,row.distance_pct.toFixed(3)]),(stocks.selected?.[side]||[]).map(row=>'STOCK-'+row.symbol)));}
-  else content.append(node('p','The weekly stock screen will appear after the local worker refreshes it.'));
+  weekly.append(node('h3','Weekly Bollinger Band touches'),node('p','At 08:00 Israel time, the screen selects up to ten S&P 400/500 stocks per band from the last five completed weekly candles. Picks are unique within each week.'));
+  if(stocks){
+   weekly.append(node('p',[stocks.day,'Week of '+stocks.week,stocks.status,stocks.reason].filter(Boolean).join(' · ')));
+   for(const side of ['upper','lower']){
+    const picks=stocks.selected?.[side]||[];
+    weekly.append(selectionTable([side==='upper'?'Upper BB':'Lower BB','Ticker','Distance from band (%)'],picks.map(row=>[side,row.symbol,row.distance_pct.toFixed(3)]),picks.map(row=>'STOCK-'+row.symbol)));
+   }
+  }else weekly.append(node('p','Waiting for the next scanner update.'));
  }
- content.append(node('h3','Permanent portfolio'));
- const groups=new Map();for(const a of state.config.assets){const category=marketCategory(a);if(!groups.has(category)){const section=node('section');section.className='asset-group';section.append(node('h4',category));groups.set(category,section);}}for(const category of ['Stocks & ETFs','Forex','Futures','Crypto','Other assets'])if(groups.has(category))content.append(groups.get(category));
- for(const asset of state.config.assets){const scanStrategies=asset.scan_strategies||['rsi','pin-bars','rsi-pb','ma-cross'],strategyName=scanStrategies.map(s=>({'rsi':'RSI','pin-bars':'Pin-Bars','bb-pin-bars':'BB Pin-Bars','rsi-pb':'RSI + PB','ma-cross':'SMA crosses'})[s]).join(' + ');const warning=coverageWarning(asset),row=node('details'),summary=node('summary',`${asset.id}${asset.name?' · '+asset.name:''} · ${asset.enabled?'Enabled':'Disabled'} · ${strategyName} · ${(asset.timeframes||defaultAssetFrames).join(', ')}${warning?' · Data unavailable':''}`);row.className='asset-row'+(warning?' asset-unavailable':'');row.append(summary);summary.title=warning;row.ontoggle=()=>row.classList.toggle('selected-row',row.open);const field=node('fieldset');if(warning){const note=node('p',warning);note.className='error';field.append(note);}
- const enabled=node('input');enabled.type='checkbox';enabled.checked=asset.enabled;const enablelabel=node('label','Scan enabled');enablelabel.append(enabled);field.append(enablelabel);
- const strategies={},strategyField=node('fieldset');strategyField.append(node('legend','Scan strategies'));for(const [key,title] of [['rsi','RSI divergence'],['pin-bars','Pin-Bars'],['bb-pin-bars','BB Pin-Bars'],['rsi-pb','RSI + PB'],['ma-cross','Daily SMA 50/200 crosses']]){const input=node('input');input.type='checkbox';input.value=key;input.checked=scanStrategies.includes(key);input.setAttribute('aria-label',asset.id+' '+title);strategies[key]=input;const label=node('label',title);label.append(input);strategyField.append(label);}field.append(strategyField,node('p','RSI and pin bars use the selected timeframes. SMA crosses always use daily candles. Save asset to apply.'));
- const provider=node('select');for(const p of ['csv','twelvedata','kraken','oanda','tiingo','alpaca','fmp','yahoo','colmex']){const o=node('option',p==='csv'?'Candle CSV files':p==='kraken'?'Kraken spot':p==='oanda'?'OANDA forex':p==='tiingo'?'Tiingo FX / commodities':p==='alpaca'?'Alpaca US equities':p==='fmp'?'FMP cash indices':p==='colmex'?'Colmex MT4':p==='yahoo'?'Yahoo indices / futures (delayed)':'Twelve Data');o.value=p;provider.append(o);}provider.value=asset.provider;field.append(provider);
- const inputs={};for(const [key,title] of [['symbol','Provider symbol'],['exchange','Provider exchange'],['tradingview_symbol','TradingView exchange:ticker']]){const l=node('label',title),i=node('input');i.value=asset[key]||'';i.maxLength=100;inputs[key]=i;l.append(i);field.append(l);}
- const confirmed=node('input');confirmed.type='checkbox';confirmed.checked=asset.feed_confirmed===true;const cl=node('label','I verified this provider feed');cl.append(confirmed);field.append(cl);
- const selected={},sources={};for(const f of assetFrames){const l=node('label',f),i=node('input');i.type='checkbox';i.checked=(asset.timeframes||defaultAssetFrames).includes(f);selected[f]=i;l.append(i);field.append(l);const source=node('select');source.setAttribute('aria-label',f+' candle provider');for(const [value,label] of [['','Primary provider'],['twelvedata','Twelve Data'],['oanda','OANDA forex'],['tiingo','Tiingo FX / commodities'],['alpaca','Alpaca US equities'],['fmp','FMP cash indices'],['yahoo','Yahoo indices / futures (delayed)'],...(f==='monthly'?[]:[['kraken','Kraken spot']])]){const o=node('option',label);o.value=value;source.append(o);}source.value=asset.timeframe_providers?.[f]||'';sources[f]=source;field.append(source);}
- field.append(node('p',asset.provider==='csv'?`CSV: ${asset.path||'data/candles/{asset}-{timeframe}.csv'}`:'Provider entitlement and native intervals must be verified.'));
- field.append(node('p','OANDA supports forex on all five timeframes; its token and account ID stay in the local .env. Kraken supports crypto 5m, 15m, 30m, 1h, 4h, daily and weekly; monthly crypto stays on Twelve Data. Changing the venue starts a new alert baseline. Intraday timeframes are optional; 5m, 15m and 30m require Kraken or CSV.'));
- field.append(node('p','Colmex uses exact broker symbols (including #), exchange Colmex-MT4, and 1h, 4h or daily UTC candles. Use a dedicated primary provider without TradingView mapping.'));
- field.append(button('Save asset',()=>mutate({action:'save',asset:{id:asset.id,market:asset.market,provider:provider.value,enabled:enabled.checked,scan_strategies:Object.keys(strategies).filter(key=>strategies[key].checked),timeframes:assetFrames.filter(f=>selected[f].checked),feed_confirmed:confirmed.checked,timeframe_providers:Object.fromEntries(assetFrames.filter(f=>sources[f].value).map(f=>[f,sources[f].value])),...Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]))}})),button('Disable',()=>mutate({action:'save',asset:{...asset,enabled:false}})),button('Remove asset',()=>mutate({action:'remove',ticker:asset.id})));row.append(field);groups.get(marketCategory(asset)).append(row);
+ const filters=part('div','asset-filters'),search=node('input');search.type='search';search.placeholder='Search ticker, name or exchange';search.setAttribute('aria-label','Search assets');search.value=v.q;
+ const markets=[...new Set(list.map(x=>x.market))].sort(),providers=[...new Set(list.map(x=>x.a.provider))].sort();
+ if(!markets.includes(v.market))v.market='';
+ if(!providers.includes(v.provider))v.provider='';
+ const market=choice('Market',[['','All markets'],...markets.map(m=>[m,m])],v.market);
+ const provider=choice('Provider',[['','All providers'],...providers.map(p=>[p,feedLabel(p)])],v.provider);
+ const sort=choice('Sort assets',[['scan','Enabled first'],['id','Ticker A–Z'],['new','Last added first']],v.sort);
+ const clear=button('Reset',()=>{v.q=search.value=v.market=market.value=v.provider=provider.value='';v.status='All';sort.value=v.sort='scan';update();search.focus();});
+ filters.append(search,market,provider,sort,clear);
+ const bar=part('div','asset-bar'),results=part('div','asset-results'),pager=part('div','asset-pager');
+ const statuses={'All':()=>true,'Enabled':x=>x.a.enabled,'Disabled':x=>!x.a.enabled,'Feed issues':x=>!!x.warning&&x.a.provider!=='velotrade_reference','Reference':x=>x.a.provider==='velotrade_reference'};
+ for(const label of Object.keys(statuses))bar.append(button(label,()=>{v.status=label;update();}));
+ const total=node('small');total.setAttribute('role','status');bar.append(total);
+ portfolio.append(filters,bar,results,pager);
+ function update(){v.page=0;render();}
+ search.oninput=()=>{v.q=search.value;update();};
+ market.onchange=()=>{v.market=market.value;update();};
+ provider.onchange=()=>{v.provider=provider.value;update();};
+ sort.onchange=()=>{v.sort=sort.value;update();};
+ function render(){
+  const words=v.q.toLowerCase().trim().split(/\s+/);
+  const matched=list.filter(x=>(!v.market||v.market===x.market)&&(!v.provider||v.provider===x.a.provider)&&words.every(word=>x.search.includes(word)));
+  Object.entries(statuses).forEach(([label,fn],i)=>{
+   const control=bar.children[i];control.textContent=label+' '+matched.filter(fn).length;control.setAttribute('aria-pressed',String(v.status===label));
+  });
+  clear.disabled=!(v.market||v.provider||v.q||v.status!=='All'||v.sort!=='scan');
+  const rows=matched.filter(statuses[v.status]);
+  if(v.sort==='new')rows.reverse();
+  else rows.sort((x,y)=>(v.sort==='scan'&&Number(y.a.enabled)-Number(x.a.enabled))||x.a.id.localeCompare(y.a.id));
+  const size=25,last=Math.max(0,Math.ceil(rows.length/size)-1);v.page=Math.min(last,v.page);
+  const start=v.page*size;
+  total.textContent=rows.length?(start+1)+'–'+Math.min(rows.length,start+size)+' of '+rows.length:'0 results';
+  results.replaceChildren();pager.replaceChildren();
+  if(!rows.length){results.append(part('p','asset-empty',list.length?'No matching assets. Try another search or reset the filters.':'Add your first asset to get started.'));return;}
+  const labels=part('div','asset-grid asset-labels');
+  for(const s of ['Asset','Scanning','Provider','Strategies','Timeframes',''])labels.append(node('span',s));
+  results.append(labels);
+  for(const {a,market,warning} of rows.slice(start,start+size)){
+   const row=button('',()=>editAsset(a,warning));row.className='asset-grid asset-line';row.setAttribute('aria-label','Edit '+a.id);
+   row.setAttribute('aria-description',[a.name,market,a.enabled?'Enabled':'Disabled',feedLabel(a.provider),warning].filter(Boolean).join(', '));
+   const identity=part('span','asset-identity'),meta=node('small',[market,a.name||a.symbol!==a.id&&a.symbol].filter(Boolean).join(' · '));
+   identity.append(node('strong',a.id),meta);identity.title=meta.textContent;
+   const status=part('span','asset-status'+(a.enabled?' is-current':''),a.enabled?'Enabled':'Disabled');
+   const feed=part('span','asset-source',feedLabel(a.provider));
+   if(warning&&a.provider!=='velotrade_reference'){feed.append(part('small','asset-warning','Check feed'));feed.title=warning;}
+   const strategies=part('span','asset-strategies',scanModes(a).map(k=>({rsi:'RSI','ma-cross':'SMA'})[k]||strategyLabels[k]||k).join(' · '));
+   const chips=part('span','asset-frames');for(const f of a.timeframes||defaultAssetFrames)chips.append(node('span',({monthly:'1M',weekly:'1W',daily:'1D'})[f]||f));
+   row.append(identity,status,feed,strategies,chips,part('span','asset-chevron','›'));results.append(row);
+  }
+  function go(step){v.page+=step;render();filters.scrollIntoView({block:'start'});results.querySelector('button')?.focus({preventScroll:true});}
+  const prev=button('← Previous',()=>go(-1)),next=button('Next →',()=>go(1));prev.disabled=!v.page;next.disabled=v.page===last;
+  if(last)pager.append(prev,node('small','Page '+(v.page+1)+' of '+(last+1)),next);
  }
+ render();
 }
-async function mutate(body){try{message('Saving…');const result=await request('/api/assets',{...body,revision:state.revision});await loadAssets();message(result.results.map(r=>r.ticker+': '+r.status).join('; ')+(online?' — pending local scanner':' — saved locally'));}catch(e){message(e.message,true);}}
 function displayTime(ms){return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',dateStyle:'medium',timeStyle:'short'}).format(new Date(ms));}
 function table(headers,rows){const t=node('table'),head=node('tr');for(const h of headers){const th=node('th');th.append(h instanceof Node?h:node('span',h));if(h instanceof Node&&h.dataset.sortState)th.setAttribute('aria-sort',h.dataset.sortState);head.append(th);}t.append(head);for(const row of rows){const tr=node('tr');for(const value of row){const td=node('td');td.append(value instanceof Node?value:node('span',String(value??'')));tr.append(td);}t.append(tr);}const wrap=node('div');wrap.className='scroll';wrap.append(t);return wrap;}
 function selectionTable(headers,rows,ids){const grid=table(headers,rows);for(const [index,tr] of [...grid.querySelectorAll('tr')].slice(1).entries()){const coverage=(state.coverage||[]).filter(r=>r.asset===ids[index]),warning=coverage.filter(r=>/unavailable|insufficient|partial/.test(r.status));if(warning.length)tr.classList.add('error');tr.classList.add('finding-row');tr.tabIndex=0;tr.setAttribute('aria-expanded','false');tr.title='Click for feed and candle coverage';let detail;const toggle=()=>{if(!detail){detail=node('tr');const td=node('td');td.colSpan=headers.length;td.textContent=coverage.length?coverage.map(r=>`${r.timeframe} · ${r.provider} · ${r.status}${r.last_closed_at?' · latest close '+displayTime(r.last_closed_at):''}${r.next_close_at?' · next check '+displayTime(r.next_close_at):''}${r.reason?' · '+r.reason:''}`).join(' | '):'Awaiting the scanner’s first coverage check for this selection.';detail.append(td);tr.after(detail);}else detail.hidden=!detail.hidden;tr.classList.toggle('selected-row',!detail.hidden);tr.setAttribute('aria-expanded',String(!detail.hidden));};tr.onclick=toggle;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}};}return grid;}
