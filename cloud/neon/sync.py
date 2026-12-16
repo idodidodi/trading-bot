@@ -107,8 +107,9 @@ def seed(local, cloud, installation):
     data = snapshot(local, installation)
     if cloud.execute('SELECT 1 FROM bot_runtime.runtime_control').fetchone():
         raise ValueError('Target already initialized')
-    for name,raw in data.items():
-        put(cloud,name,raw,True)
+    # Child settings may already exist when restoring an installation.
+    for name in [*IDENTITY, MANAGED, *TABLES]:
+        put(cloud,name,data[name],True)
     if snapshot(cloud,installation)!=data:
         raise ValueError('Initial parity failed')
     checkpoint(local,installation,1,data)

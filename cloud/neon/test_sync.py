@@ -26,7 +26,9 @@ class Sync(unittest.TestCase):
         for db in [self.local,self.cloud]:
             self.addCleanup(db.close)
         db=self.local
+        db.execute('REVOKE CONNECT ON DATABASE trading_bot_test FROM PUBLIC')
         db.execute(Path(__file__).with_name('local.sql').read_text())
+        self.assertTrue(db.execute("SELECT has_database_privilege('config_receiver',current_database(),'CONNECT')").fetchone()[0])
         db.execute('INSERT INTO auth.users VALUES(%s),(%s)',(OWNER,VIEWER))
         db.execute('INSERT INTO public.dashboard_installations VALUES(%s,%s)',(INST,OWNER))
         db.execute("INSERT INTO public.dashboard_members VALUES(%s,%s,'viewer')",(INST,VIEWER))
@@ -35,6 +37,7 @@ class Sync(unittest.TestCase):
         db.execute("""INSERT INTO bot_runtime.managed_config VALUES(1,7,6,
           '{"assets":[{"id":"TEST","enabled":false}],"timeframes":["daily"]}')""")
         db.execute("INSERT INTO bot_runtime.telegram_asset_subscriptions(chat,asset,timeframes) VALUES('-123','NEARUSD','{daily}')")
+        db.execute("INSERT INTO public.dashboard_display VALUES(%s,%s,1,true)",(INST,VIEWER))
         seed(db,self.cloud,INST)
 
     def call(self,path,body=None,user='user_1'):
@@ -73,8 +76,8 @@ class Sync(unittest.TestCase):
         for rev,value in enumerate([True,False]):
             self.call('display',dict(revision=rev,compact=value))
             self.sync()
-            self.assertEqual(self.local.execute('SELECT compact,revision FROM public.dashboard_display').fetchone(),(value,rev+1))
-            self.assertFalse(self.call('display',user='user_2')['compact'])
+            self.assertEqual(self.local.execute('SELECT compact,revision FROM public.dashboard_display WHERE user_id=%s',(OWNER,)).fetchone(),(value,rev+1))
+            self.assertTrue(self.call('display',user='user_2')['compact'])
         self.cloud.execute('INSERT INTO api_private.settings_revocations(user_id) VALUES(%s)',(VIEWER,))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.call('display',user='user_2')
@@ -113,13 +116,13 @@ class Sync(unittest.TestCase):
                 rows=[json.loads(line) for line in log.getvalue().splitlines()]
                 self.assertEqual([r['event'] for r in rows],['config_received','config_applied'])
                 self.assertTrue(all(set(r)=={'event','revision','utc'} and r['revision']==revision+2 for r in rows))
-                self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display').fetchone(),(compact,))
+                self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display WHERE user_id=%s',(OWNER,)).fetchone(),(compact,))
             fail=True
             self.call('display',dict(revision=2,compact=True))
             with redirect_stdout(io.StringIO()) as log,self.assertRaisesRegex(ValueError,'synthetic'):
                 sync.run_once()
             self.assertNotIn('config_applied',log.getvalue())
-            self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display').fetchone(),(False,))
+            self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display WHERE user_id=%s',(OWNER,)).fetchone(),(False,))
 
     def test_conflict(self):
         self.local.execute('UPDATE bot_runtime.managed_config SET revision=8')

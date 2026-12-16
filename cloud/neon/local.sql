@@ -33,6 +33,10 @@ REVOKE ALL ON FUNCTION public.dashboard_api(uuid,text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.dashboard_api(uuid,text,jsonb) TO authenticated;
 
 CREATE ROLE config_receiver LOGIN NOINHERIT;
+-- Production revokes the default PUBLIC database connection privilege.
+DO $$BEGIN
+ EXECUTE format('GRANT CONNECT ON DATABASE %I TO config_receiver',current_database());
+END$$;
 GRANT USAGE ON SCHEMA api_private, bot_runtime, auth TO config_receiver;
 GRANT SELECT,INSERT,UPDATE ON api_private.config_checkpoint TO config_receiver;
 GRANT SELECT ON auth.users,public.dashboard_installations,public.dashboard_members,
