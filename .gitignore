@@ -47,3 +47,4 @@ tmp/pdfs/
 # Clerk development credentials and local CLI state
 .env.local
 .clerk/
+.neon
