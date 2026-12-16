@@ -1,111 +1,376 @@
-## Follow-up parent candle times — release change, reviewed 2026-12-09
+## RSI + PB direction expansion — last reviewed 2026-12-15
 
-The deployed follow-up message's former single `Parent` timestamp is the original
-signal candle **close**, not its open or Telegram delivery time. The XRPUSD example
-closing 2026-12-09 08:00 Israel opened at 07:00 Israel.
+## Main demo private follow-ups — last reviewed 2026-12-16
 
-Approved release update (live verification is recorded separately in the host
-`FOLLOWUP_PARENT_TIMES_DEPLOYMENT.json` receipt): `register` stores `parent_open_at` from RSI
-P2's `pivot2` or the pinbar's `candle_at`; `parent_at` remains the close and retains
-its existing tracking/deduplication meaning. Messages explicitly label **Open**,
-**Close** and parent **Price**, with full dates and Israel times for both boundaries.
-Native boundaries are retained even for shortened 4h stock/session candles; no
-opening time is inferred by subtracting the nominal timeframe.
+Local change, disabled until activation. On 2026-12-16 Linux applied revision 69
+had disabled VELO entries for WLFI, ICP and TAO. STRK's separate PF_STRKUSD entry
+was active. Do not enable the VELO entries or change the existing Telegram routes.
 
-Older watches recover the opening time from their exact saved parent when creating
-a follow-up: pinbars use their stored notification identity, RSI uses source,
-timeframe, direction, close and provisional regular stage. The source/bounds are
-checked before persisting the recovered open. Missing history renders `Open:
-unavailable`, never a guessed time. Previously sent/queued message text is not
-rewritten. This change applies to both follow-up groups and does not change signal
-qualification or tracking boundaries. Nine focused tests cover native registration,
-legacy recovery, missing/mismatched parents, shortened sessions, date rollover,
-the supplied XRP example and Telegram length limits.
+- Inside the existing scanner worker, MAIN_DEMO_FOLLOWUPS=1 and an enabled
+  bot_runtime.main_demo_routes row with a fresh since_ms are both required.
+  Only PF_WLFIUSD, PF_ICPUSD and PF_TAOUSD can enroll. The first complete
+  snapshot of each activation establishes a baseline without historical triggers.
+  Use a new since_ms on reactivation. The private worker fetches Kraken perpetual
+  trade candles after each 5m close with a five-second publication allowance,
+  retries failures after 20 seconds, and rejects bad or incomplete history.
+  History uses 6,000 completed bars with incremental updates. A gap over 1,200
+  bars starts a new baseline. No partial-candle cancellation or volume filters.
+- UTC 1h and 4h parents use the shared standard EMA pin bars and provisional
+  regular RSI(3). Both directions qualify. Watches begin after the parent
+  closes and follow the same completed-bar cancellation rules in
+  alert_followups.cancellation. Cancellation wins over a first same-direction
+  provisional regular 5m RSI(3) divergence. There is no normal watch expiry.
+- Both kinds and parent frames sharing a source, 5m close and direction produce
+  one private event, retaining all parents. Cursor, watch transitions and event
+  insertion commit together. No Telegram eligibility, notification queue,
+  delivery reservation, personal route, group, sound or delivery retry is used.
+- Companion reads only active events via SSH every 15 seconds. The local
+  main-demo-followups.json opt-in requires an independently verified main
+  demo owner hash and activation time. Reject duplicates, preactivation signals,
+  signals older than ten minutes, pause or exposure conflicts and incorrect
+  ownership. No shared Telegram feed, automatic evaluation fallback or live
+  destination. Existing demo size and position caps apply. The entry includes
+  a protective stop, followed by native full-position TP and SL at 0.5% from
+  actual fill rounded to tick. No trailing, partial, RSI or time exit on this
+  route. No signal or divergence notification is sent for these entries.
 
-Read-only production coverage audit (managed revision 68, 2026-12-09): 37 configured
-assets select plain RSI or Pin Bars on 1h/4h. Actual follow-up processing/delivery
-has been observed for XRPUSD (spot), NEARUSD and STRKUSD (Kraken perpetuals), both
-parent frames enabled. DOGEUSD has Kraken-backed 4h parents; NVDA has Twelve Data
-4h parents; these feeds support 5m, but no follow-up delivery for these two was
-observed in this audit. The current Alpaca, Tiingo and Colmex adapters do not support
-5m: their parents may enroll, but those follow-ups cannot currently complete.
-This corrects the earlier limitation note that mentioned only Colmex. Recorded
-paused watches include ALK, AMAT, CRCL, HD, NDAQ and XAUUSD, as well as Colmex assets.
-RDW selects RSI only. Asset inclusion follows enabled parent strategies and native
-feed availability, rather than a separate hard-coded follow-up watchlist.
+Sources in this change include scanner.py (scanner_worker), main_demo_followups.py
+(worker, evaluate, advance, persist, export), cloud/main-demo-followups.sql,
+and Companion src/main-demo-feed.cjs, demo-trading.cjs, position-monitor.cjs,
+hyro-auto.cjs and main.cjs. Production activation has not been verified.
 
-Sources: `alert_followups.py` (`register`, `parent_opening`,
-`recover_parent_opening`, `message`, `process`), `test_followup_parent_times.py`.
+Shared engine 1.0.1 and scanner rule `rsi-pb-v1-73d469183e3467f6`
+accept either pinbar direction after a provisional regular RSI divergence.
+Only the immediately following expected closed candle qualifies. Its dominant
+wick must exceed twice the body and the opposite wick must be at most 66% of
+the dominant wick. No EMA alignment, close, or touch condition applies.
+The signal follows RSI. Saved results include `pinbar_direction` and
+`pinbar_relation` (same or opposite). Telegram and dashboard labels compare
+the two directions, including for older records without a relation field.
 
-## RSI and Pinbar Follow-ups — release implementation, reviewed 2026-12-08
+Existing routing, deduplication, catch-up suppression and downstream subscription
+policies remain in effect. New same-direction signals enter the existing live
+signal stream. A rule change retires stale pending setups and starts a fresh
+RSI + PB baseline without historical alerts. Standalone Pin Bars retain their
+rules and version. The previous Linux 1.0.0 release required opposite directions.
 
-Status: tested against disposable PostgreSQL and approved for publication.
-Production activation is recorded in `ALERT_FOLLOWUPS_DEPLOYMENT.json` on the
-Linux host; this source document alone does not establish deployment status. Read-only Telegram `getChat` / `getChatMember` verified
-**Pinbar Follow-ups** (`-5446773708`) and **RSI Follow-ups** (`-5110493015`) as
-basic private groups, with the configured bot a member. These are not `-100`
-supergroup IDs. No test messages were sent; successful sending is not yet verified.
+Sources: shared `family_strategies/rsi_pb.py` (load_rules, direction, qualify),
+scanner `rsi_pb.py` (scan, retain_pending, message), and
+`cloud/functions/csv-backtests/rsi-pb-engine.mjs` (detectRSIPB).
 
-- Parents: newly inserted, live plain regular RSI provisional pivot-close alerts and
-  standard EMA Pin Bars on **1h/4h** only. Baseline findings, catch-up summaries,
-  structural confirmations, RSI+PB, BB Pin Bars and other pinbar families do not
-  enroll. Enrollment starts at route activation, never by replaying stored alerts.
-- Freeze the parent's candle close as reference; save the exact source and resolved
-  asset configuration. Track immediately, including up to **+0.5%** in the desired
-  direction; an adverse move first is not required. There is no time expiry.
-- Both kinds cancel permanently on a favorable price excursion **strictly greater
-  than 0.5%**. Exactly +0.5% remains valid. RSI watches also cancel on an adverse
-  excursion **at least 1%**. Completed 5m highs/lows capture crossings even if price
-  returns; in-progress OHLC, when supplied by the provider, can also cancel these
-  percentage limits. Monitoring is scanner polling, not a tick stream.
-- Pinbar watches instead cancel when a completed 5m candle closes **strictly below
-  the original pinbar low** (bullish) or **strictly above its high** (bearish).
-  Touches and wick-only breaches do not cancel. Percentage favorable cancellation
-  still applies. Cancellation wins over a divergence on the same completed candle.
-- Follow-up: first same-direction, regular **5m Wilder RSI(3)** divergence with P2
-  closing after the parent. P1 may precede the parent. Reuse the main detector's
-  close pivots, Bollinger touch, 2–60 spacing, provisional P2 timing and inclusive
-  1-point RSI tolerance. Force RSI period 3 independently of ordinary asset-specific
-  profiles. No hidden divergences or NEAR-specific large-candle filter are added.
-- One follow-up per parent; matching 1h/4h parents share one destination message
-  for a given source, direction and 5m close. Messages list up to ten recent parents
-  with an overflow count; full references remain persisted. Parent/reference times, directional
-  movement, boundary and feed are shown; an original supergroup-message link is
-  included when available from the delivery ledger. Watches then become terminal.
-- PostgreSQL persists parents, cursors, status, reason, route snapshot and event ID.
-  Trigger state and notification insertion commit atomically. Existing delivery
-  leases/deduplication and indefinite retry policy apply. Ambiguous Telegram sends
-  remain at-least-once, not exactly-once.
-- Dedicated delivery bypasses General, portfolio and personal copies and the broad
-  ordinary 5m routing rules. Disabled/changed destinations suppress queued delivery;
-  they never fall back elsewhere. Follow-ups use the existing strategy-alert sound
-  policy and per-destination sound throttling.
-- Demand: only active sources fetch 5m data, sharing a fetch across parents. Preserve
-  the parent provider/instrument without fallback. Missing in-session candles pause
-  at the last verified cursor; missing indicator history prevents qualification.
-  Known US stock and forex session closures are allowed. Other session gaps fail
-  closed pending verified coverage. Coverage reasons appear in scanner status and
-  tracker rows. No second scanner or trading orders are introduced.
-- Verified limitation (local and live): `colmex_feed.validate_feed` supports only 1h/4h/daily;
-  its 5m follow-ups therefore remain visibly unavailable. No exporter changes or
-  substitute feed are included. Other providers still require actual accessible
-  5m history; tests do not establish live coverage for every asset.
+## Current Portfolio replacement — verified 2026-12-13
 
-Provision `cloud/alert-followups.sql` on the existing Linux `trading_runtime`
-database after the worker-role schema. It installs disabled routes and grants the
-worker read-only route access plus tracker access. After publication approval,
-activate the verified destinations with a fresh `enrolled_at` timestamp. No
-Cloudflare/UI build is required by this backend-only change. Existing live scanner
-and API permissions must be preserved; production activation remains unverified.
+Last reviewed 2026-12-13. PostgreSQL managed revision 69, applied 69, replaces
+NDAQ, MSI, HD, ALK and AMAT with PAXGUSD alone for Current Portfolio (-5276778238).
+The five previous assets remain configured globally. The Alpaca extended-hours
+flag remains true, so the router can accept 1h, but PAXGUSD scans only 4h, daily,
+weekly and monthly. The previous equities no longer qualify for portfolio-specific
+extended sessions. New enrollment 1797154832.773843 excludes earlier confirmations.
 
-Sources: `alert_followups.py` (`register`, `evaluate`, `process`, `run_due`,
-`deliver`); `platform_app.Store.insert`; `candle_strategy.scan`; `scanner.scan_once`;
-`telegram_routing.deliver_routed`; `cloud/alert-followups.sql`;
-`test_alert_followups.py`.
+Kraken PAXG/USD spot established 4h and daily baselines with 720 bars each and
+weekly with 372. Twelve Data returned Binance PAXG/USD monthly, 55 closed bars
+of 64 needed for the reported strategy. Monthly alerts depend on each strategy's
+history requirements. Selected crypto defaults are RSI, Pin Bars, RSI + PB and
+daily SMA crosses. The deployed eligibility function accepted the new symbol on
+all four frames and excluded previous members and pre-enrollment findings.
+Configuration comparison to revision 68 verified all other settings unchanged.
+Sources include bot_runtime.managed_config, config_history, scanner_status,
+telegram_portfolio.read_config and eligible. No test alert or order was sent.
+
+## Stock RSI daily watch includes Monday — deployed 2026-12-08
+
+Last reviewed: 2026-12-08. The approved change removes the first-trading-session
+exclusion from stock_rsi_watch.cycles. Every trading session, including Monday
+and Tuesday after a Monday holiday, starts its daily watch three hours before
+regular close and expires 15 minutes before the next trading session opens.
+Weekly schedules, holidays, early closes, delayed feed, qualification, ready
+frames, routing and delivery gates are unchanged. No historical replay is added;
+an expired missed watch is not recovered. Source SHA-256:
+a1c1e6ee0dfa89bb8a160e7ed4ea374590ef3978b6bf2e7188469a5bf1afb64e.
+This calendar rule supersedes earlier descriptions excluding the first session.
+Direct Linux source deployment; no GitHub push or Cloudflare change.
+Verification: existing service active/running, zero automatic restarts, loopback
+health HTTP 200; served scanner manifest ae115f8ed18b2317 matches source. Four
+deployed-source schedule smoke checks passed. Hosted UI returned HTTP 403 to
+the verification request; UI unchanged. See STOCK_RSI_MONDAY_DEPLOYMENT.json.
+
+## Coverage repairs — reviewed 2026-12-07
+
+SPX Colmex 1h resumes from a user-approved fresh baseline; the previous checkpoints
+and pending records are archived in the coverage-code backup. Alerts in the
+November 26–30 history gap are intentionally skipped; no catch-up replay was run.
+
+Alpaca live intraday reads use only the complete candle suffix after a missing
+bucket. They never bridge incomplete OHLC; recent incomplete buckets remain
+ineligible. Explicit historical reads retain strict gap rejection. SPCX 4h now
+has 242 complete recent candles; other strategy/rule identities are unchanged.
+
+USOIL# daily uses the broker's native D1 bars (colmex-mt4 2.4.2), preserving short
+holiday-session OHLC. UTC policy, live source identity, freshness and forming-bar
+checks apply; missing weekdays reset the usable suffix and a missing latest day
+fails closed. M1/M5/H1 exports and all Forex feeds are retained. Native oil history
+currently provides 175 validated daily candles: RSI and pin bars have enough,
+while SMA 50/200 still requires 201. No price interpolation or test alerts/orders.
+
+## MU live feed repair — reviewed 2026-12-07
+
+MU monthly, weekly, daily and 4h now use verified Alpaca SIP split-adjusted
+US-equity bars instead of absent CSV files. Existing strategies and timeframes
+are retained. The new source establishes a baseline through normal scanner
+processing; no historical catch-up or test Telegram delivery is requested.
+Intraday candles retain the existing RTH aggregation and delayed-feed policy.
+
+<!-- BEGIN SHARED STRATEGY ENGINE -->
+## Shared strategy package — reviewed 2026-12-07
+
+The Linux detectors delegate to `family_strategies` (release 1.0.0), whose canonical
+source is `mac-kraken-companion/strategy-engine`. The Mac finder runs the same
+package against public Kraken candles. Linux keeps its existing scanner scheduling,
+persistence, lifecycle events, preferences, deduplication and Telegram routing.
+The extraction preserves the deployed rule parameters and identities, including
+RSI period 3 and RSI+PB opposite-wick, immediate-next-candle qualification.
+No delivery history, cursor or database schema is reset by this migration.
+
+Future engine releases must update both consumers using the same release manifest;
+rule identities include the engine revision after this baseline release. Editing
+the old delegated function locations does not change strategy behavior. Alert-rule
+changes must still be described here. A staged migration is not proof of production
+activation: verify the installed `strategy-release.json`, running service start times
+and scanner progress after activation.
+<!-- END SHARED STRATEGY ENGINE -->
+
+<!-- BEGIN STOCK RSI 4H VALIDATION -->
+## Stock RSI watch: 4h validates the higher setup; entries use 15m/30m/1h
+
+Last reviewed **2026-12-06** against `stock_rsi_watch.py` (`READY_FRAMES`,
+`lower_observation`, `emit`, `normalize_ready_roles`) and `stock_rsi_runtime.py`
+(`update_tracking`, `tick`, `flush`). This rule supersedes earlier stock-watch
+text treating 4h as an entry-ready timeframe. It applies only to the dedicated
+stock RSI watch, not other stock/crypto RSI strategies or periodic reports.
+
+- Only **15m, 30m and 1h** produce lower-reached and setup-ready events. Each
+  retains the same-direction divergence, exact-pair close recheck and existing
+  data timing, delivery dependency and entry limits.
+- **4h is supporting validation of the existing daily/weekly parent**, not a
+  mandatory prerequisite for the three entry timeframes. Its forming match is
+  tracked silently; its exact pair must survive the completed 4h candle to enter
+  `validated` state. It emits neither lower-reached nor setup-ready alerts and
+  never consumes the five-ready-stock quota. An invalid 4h candidate cannot
+  validate or independently invalidate the higher parent. Parent invalidation
+  still cancels pending matches. Missing data never implies failed validation.
+- Validation stays attached to its parent and never becomes a new parent.
+  Process 4h context before entry timeframes at the same data cutoff. New ready
+  messages record whether a completed 4h validation was known when generated;
+  an earlier ready message is not retroactively upgraded or resent.
+- On loading each persisted cycle, the idempotent role upgrade converts legacy
+  4h `ready` matches to `validated` and rebuilds counts from 15m/30m/1h ready
+  matches, retaining valid entry counts even after later parent invalidation.
+  Existing sent events remain historical evidence. Pending legacy 4h lower/ready
+  events are marked `validation-only` without sending; unsupported ready frames
+  are also blocked. No history, delivery ledger or baseline is reset.
+- Existing watch sessions, delayed SIP feed, schedules, higher-parent rules,
+  destinations and ordinary scanners are unchanged. No schema migration is
+  required. Tests cover both directions, all entry frames, restart migration,
+  old outbox suppression, quotas and failed or invalidated validation. Production
+  verification is recorded separately in `STOCK_RSI_4H_VALIDATION_DEPLOYMENT.json`.
+<!-- END STOCK RSI 4H VALIDATION -->
 
 # Telegram alert logic — canonical reference
 
-Reviewed **2026-11-18** for fresh configuration reads with conditional payload transfer (prepared locally, not deployed); **2026-11-15** for the opt-in local PostgreSQL working backend (verified deployed at `ebe79c1` on 2026-11-18); **2026-11-14** for market-session request eligibility; **2026-11-13** for optional local cache freshness/publication; **2026-11-07** for global five-minute Telegram exclusion and personal sound controls; other sections retain their stated review scope. This file is the single current alert-behavior reference. Historical strategy/deployment notes describe their releases; when they conflict, use the implementations cited here. Telegram delivery, credentials, recipient data and callback ownership remain in this service.
+## Current Portfolio replacement — verified production (2026-12-06)
+
+Last reviewed: 2026-12-06. The user's complete replacement list is NDAQ, MSI,
+HD, ALK and AMAT. PostgreSQL `trading_runtime` managed configuration revision 57
+is fully applied by the existing worker. CRWV and AUR are removed only from this
+group; their global scanning and other destinations remain unchanged. The group
+remains Current Portfolio, -5276778238, enabled for all qualifying enabled
+strategies on 4h, daily, weekly and monthly (SMA crosses remain daily).
+
+Alpaca read-only asset lookups verified NASDAQ:NDAQ (Nasdaq, Inc. Common Stock)
+and NYSE:MSI (Motorola Solutions, Inc.) as active US equities; both returned five
+recent daily candles. They were added using the existing HD stock defaults:
+Alpaca, monthly/weekly/daily/4h, RSI, Pin Bars, RSI + PB and daily SMA crosses.
+Existing assets/settings were compared unchanged apart from these additions and
+the portfolio replacement. HD retains enrollment 1796026863.280012; ALK and AMAT
+retain 1795507958.6499248. NDAQ and MSI start at 1796552690.8960028, excluding
+pre-enrollment findings. The exact `asset_enrolled_at` map contains only the five
+current members. Position direction and quantity are not filters.
+
+Read-only PostgreSQL-backed smoke verification accepted all 20 current
+symbol/frame combinations and rejected removed symbols, lower frames and old
+NDAQ/MSI findings, with Telegram delivery mocked. The active worker reports all
+eight NDAQ/MSI coverage entries, awaiting the December 7 US equity opening at
+14:30 UTC. This confirms enrollment and routing, not a natural alert delivery.
+No source code, schema, deployment, service restart, additional scanner, test
+alert or order was needed. No GitHub push occurred. Sources: production
+`managed_config`, `config_history` revisions 56/57, `scanner_status`,
+`telegram_portfolio.read_config`, `eligible`, `deliver_portfolio`, and Alpaca
+read-only asset/candle responses. Earlier portfolio membership records below
+are historical and superseded by this list.
+
+## NEAR Kraken perpetual feed — verified deployed 2026-11-30
+
+Verified production switch: the canonical asset `NEARUSD` uses Kraken
+multi-collateral perpetual contract `PF_NEARUSD`, trade-price candles from
+`https://futures.kraken.com/api/charts/v1/trade/PF_NEARUSD/{resolution}`.
+Source identity is `kraken:Kraken:PF_NEARUSD`, distinct from the historical
+`kraken:Kraken:NEAR/USD` spot feed and the former Binance monthly source.
+`near_futures_cutover.configure` preserves strategy/timeframe selections, market
+classification, portfolio membership and notification preferences; it removes
+mixed-provider overrides and sets the chart mapping `KRAKEN:NEARUSD.PM`.
+
+`kraken_feed.fetch_kraken` dispatches only this exact contract to
+`kraken_futures.fetch`. Other Kraken symbols retain their existing spot path.
+Native futures intervals use provider opening timestamps and their interval end;
+only candles ending at or before the request start qualify. Weekly candles retain
+the native Kraken futures weekly anchor. Monthly candles aggregate complete UTC
+calendar months from daily futures candles; partial inception/current months are
+excluded and missing days within a full month fail closed. There is no spot,
+mark-price, index-price, or alternate-venue fallback. Invalid OHLC, duplicate
+starts, invalid volumes and malformed timestamps are rejected.
+
+The existing NEAR RSI(14) 5m profile, ATR exception, demand controls, higher-frame
+context, regular/hidden divergence rules and routing continue for the futures
+symbol (`rsi_profiles`, `near_alerts`, `rsi_context`). Other frames retain RSI(3).
+`alert_display` identifies `NEAR/USD Perpetual` and the Kraken Futures
+multi-collateral provider. The shared snapshot cache separates exact symbols;
+scan-state, candle-cache and context keys keep historical spot data separate.
+The first futures scan establishes its own baseline and does not replay old alerts.
+
+After publication approval, with the existing scanner stopped,
+`near_futures_cutover.apply` checks the expected configuration revision and applies
+one transaction: change NEAR, cancel old-feed pending RSI and strategy messages,
+and cancel old RSI+PB waits through the existing configuration-change handler.
+Sent receipts and historical findings/candles remain. No test alerts or orders are
+sent, and no additional scanner starts. `cloud/kraken-futures.sql` extends the
+existing Linux PostgreSQL provider validator for the exact perpetual symbol and
+its monthly aggregation, preserving authorization and function grants. No new
+tables or Cloudflare UI publication are required; the JavaScript replay profile
+is updated for parity.
+
+Read-only public-feed checks verified all eight configured timeframes. As of
+2026-11-30, 52 complete monthly futures candles are available, below the unchanged
+64-candle RSI minimum; monthly RSI must report insufficient history. Native weekly
+candles currently end Thursday 00:00 UTC; weekly equivalence to a TradingView
+calendar-week aggregation has not been verified. The screenshot's 15m futures
+candles were verified: 10:00–10:15 Israel, O 2.991 / C 2.9794; 10:15–10:30,
+O 2.9794 / C 2.9822. These differ from the old spot alert's candles.
+
+
+
+Verified rollout at 12:16 Israel time: commit
+`bcbd32ffa1bcb81167489f0b13ff835eb0edee86`, branch
+`codex/near-kraken-perpetual`, configuration revision 53 and scanner fingerprint
+`b9c3dc7df88db4bb` (UI unchanged). Seven frames established futures baselines;
+subsequent 5m/15m futures candles were processed by the existing worker. Monthly
+RSI reports 52/64 candles. Exact file hashes, served manifest, both service health
+checks, one worker owner, database validator and API 401 boundary passed.
+[Linux/Windows builds and frozen-app smoke tests](https://github.com/idodidodi/trading-bot/actions/runs/46396163093),
+[desktop checks](https://github.com/idodidodi/trading-bot/actions/runs/46396163100)
+and [external Cloudflare build](https://github.com/idodidodi/trading-bot/runs/141771282103)
+passed for that exact SHA. Legacy executable publication stayed skipped; no
+Cloudflare production UI publication or test alerts/orders occurred.
+Production `NEAR_FUTURES_DEPLOYMENT.json` records the backup and verification.
+This paragraph records post-publication verification, not another code release.
+
+## Current Portfolio replacement — verified deployed (2026-11-30)
+
+Last reviewed for this change: 2026-11-30. The user's replacement screenshot lists
+HD, CRWV, ALK, AMAT and AUR. The activated replacement removes NVDA and ANT from
+this group's delivery only. Side, quantity and average fill are not routing
+filters; both bullish and bearish qualifying alerts remain eligible. All enabled
+strategies retain 4h, daily, weekly and monthly routing (SMA crosses remain daily).
+
+Read-only production checks found managed revision 51 fully applied on local
+PostgreSQL `trading_runtime` at 127.0.0.1. HD was absent from configured assets and
+scanner coverage. Alpaca's asset endpoint identified active US equity NYSE:HD,
+Home Depot, Inc. Activation enrolled HD using the existing AUR stock defaults
+(RSI, Pin Bars, RSI + PB, daily SMA crosses), preserving every existing asset and
+its settings. ALK retains its existing RSI, Pin Bars and SMA-cross choices.
+
+The deployed `telegram_portfolio.read_config` now reads `managed_config.payload` key
+`telegram_portfolio`, with no file fallback; an absent setting disables portfolio
+copies. The setting was written in the same transaction as HD's asset addition before
+replacing the reader. The old JSON file was retired into the deployment backup
+and is no longer an authority. The group remains -5276778238. Retained CRWV/ALK/AMAT/AUR keep their
+original enrollment timestamp; HD received an `asset_enrolled_at` value at
+activation, excluding pre-enrollment findings. Replacement is not append.
+
+Eight targeted tests passed without production writes or network delivery,
+covering PostgreSQL authority/missing settings, this exact replacement, retained
+and new enrollment, exact frames, all supported notification metadata, and retry
+isolation/worker ownership. Production revision 52 was applied by the existing worker after its restart at
+10:21 Israel time on November 30. HD appears in coverage for all four frames,
+waiting for the US equity session opening at 14:30 UTC. Comparing revisions 51
+and 52 after removing HD and the new portfolio key proved all existing settings
+unchanged. All four retained symbols preserve enrollment 1795507958.6499248;
+HD enrollment is 1796026863.280012. A PostgreSQL-backed read-only smoke test
+accepted 20 symbol/frame combinations and rejected NVDA, ANT, lower frames and
+old HD findings with delivery mocked. Deployed module hashes and service health
+matched the manifest. The original seven tests also passed against the production Python
+environment. No test alerts or orders were sent; no natural delivery for this
+replacement has yet been observed. Source commit and deployed hashes are recorded
+in `PORTFOLIO_DEPLOYMENT.json`; backup is
+`/home/ido/portfolio-refresh-20261130/backup`.
+Sources: `telegram_portfolio.py`, `test_telegram_portfolio.py`, production
+`managed_config`, `scanner_status`, deployed `telegram_portfolio.py`, and Alpaca's
+read-only `/v2/assets/HD` response. The November 24 record below is historical.
+
+Full-suite CI additionally exposed two non-signal routing tests that had no
+portfolio database fixture. The reader now rejects reports, demos and other
+non-signal events before accessing PostgreSQL, preserving their independent
+routing. The added no-database regression test and both existing shared/demo
+routing tests pass locally; the repaired SHA requires fresh CI verification.
+
+## Current Portfolio — verified activated (2026-11-24)
+
+Read-only Telegram API verification confirmed the user-supplied Current Portfolio
+group is `-5276778238`, with `idodiTradingBot` an administrator. Production managed
+configuration revision 51 is fully applied and enables CRWV, ALK, NVDA, ANT, AMAT
+and AUR on 4h, daily, weekly and monthly. All six enable RSI, Pin Bars and daily
+SMA crosses; all except ALK also enable RSI + PB. This change does not enable
+additional strategies or alter scan qualification. ANT remains subject to limited
+history following its recent enrollment.
+
+The local `telegram_portfolio.py` delivery hook adds copies to this group for
+those exact six canonical IDs and the four listed frames. Notification metadata
+is read from the relevant signal table; RSI uses its structured payload. Existing
+market and personal routing remains in place. Reports, demos, unknown notification
+types, other assets and lower timeframes are excluded. The example configuration
+is disabled: activation requires `telegram-portfolio.json` beside the runtime
+modules, enabled with a positive enrollment timestamp. Findings whose confirmation
+predates enrollment cannot be copied, including old queued findings. Membership
+is the latest user-supplied list, not every asset marked portfolio. Sunday updates
+replace the list; retained assets preserve enrollment and new assets receive a new
+`asset_enrolled_at` timestamp. Removed symbols stop receiving copies. No reply
+leaves the current list unchanged. The reminder is scheduled for Sundays at 09:00
+Asia/Jerusalem.
+
+Copies reuse `telegram_delivery.deliver` with the original event identity and
+separate chat destination for durable deduplication and retries, existing sound
+settings and shared dismissal behavior. A portfolio delivery RuntimeError leaves
+the event retryable after attempting existing groups. Worker ownership and
+retryable database exceptions propagate. No fallback sends portfolio-only copies
+to another destination. A portfolio send may succeed before another destination
+fails; the normal ledger prevents sending its copy twice on retry. Trend-pin-bar
+copies, if such a strategy is enabled in future, reject retired reversal findings.
+
+Verification: five local and staged-production unit tests cover exact assets/frames, enrollment,
+notification strategy metadata, report/demo exclusion, independent shared delivery
+on portfolio failure and worker ownership propagation. Telegram membership and
+managed configuration were inspected without sending alerts or starting a scanner.
+Publication was authorized and the existing Linux worker was updated at 10:12
+Israel time on November 24. `PORTFOLIO_DEPLOYMENT.json` records the source commit,
+base routing hash, deployed hashes and backup. Both deployed file hashes matched;
+the worker is active and managed revision 51 remains fully applied. A live-config
+smoke test using mocked delivery accepted all 24 symbol/frame combinations and
+rejected lower frames, other symbols and pre-enrollment findings without writes,
+alerts or orders. Five tests passed against the staged production module. The
+production routing retains its existing fixes; `scripts/patch-portfolio-routing.py`
+applies only this hook. Natural portfolio delivery has not yet been observed;
+GitHub checks are verified separately against the final pushed SHA.
+Sources: `telegram_portfolio.py`, `telegram_routing.py`
+(`deliver_routed`), `telegram-portfolio.example.json`, `test_telegram_portfolio.py`.
 
 ## Configuration read freshness
 
@@ -452,3 +717,47 @@ sessions with distinct next-open times. This is not production deployment verifi
 ## Optional PostgreSQL working data (15 November 2026)
 
 `working_postgres.py` and `local_cache.py` add a loopback-only PostgreSQL backend for provider-response caching, candle copies and publication acknowledgements. Existing cache TTL and 24-hour republishing remain. Configured local failures propagate; there is no silent hosted-history fallback. Local CSV replay reads the local store. Shared worker fencing, provider quota reservations, command ownership, finding identities, callbacks, delivery offsets and deduplication remain in Supabase. No new live alert is generated by seeding or replay. This describes prepared local code, not a verified production configuration.
+
+
+## Custom Stocks periodic reports — verified deployed 2026-11-30
+
+Deployment enabled after verification of source and configuration. Requires `stock_reports.enabled=true` and the new
+`stock_reports.custom_stocks=true` flag in the existing managed configuration.
+The flag defaults to false; activation preserves all other configuration keys.
+`custom-report-stocks.txt` contains 180 unique US stock symbols merged from the two
+user-supplied files, retaining only Ticker, Company_Name and Subsector. Forex,
+crypto, indices, commodities and four overseas listings were removed per user
+instructions. List deduplication does not modify signal/delivery deduplication.
+Blank source metadata is shown as Unavailable; missing candles are coverage issues.
+A read-only Alpaca active-equity lookup on 2026-11-30 matched 179 symbols; PSTG was
+absent. PSTG is retained exactly as supplied, without substitution. This lookup
+does not establish candle availability or sufficient history for all timeframes.
+
+`custom_stock_reports.jobs` reuses the existing schedule without changing it:
+- Daily RSI and standard Pin Bars: 20 minutes after each US trading-session close.
+- Weekly/monthly RSI: Sunday 08:00 / first calendar day 08:00 Asia/Jerusalem, using
+  the preceding completed week/month.
+- Weekly/monthly standard Pin Bars: two hours before the last trading-session close
+  of the week/month, with the existing frozen provisional snapshot and labeling.
+
+Only `rsi` and `pin-bars` are included. Both directions have separate matching PDFs;
+no-match and coverage PDFs remain explicit. RSI + PB and BB Pin Bars are excluded.
+Detector rules, history requirements, feed, cutoffs, retry/expiry semantics,
+Telegram routing and sound are unchanged. The existing Periodic Stocks Reports
+group receives these additional documents.
+
+New run IDs start `custom-stocks:` and filenames start `custom-stocks-`; titles say
+Custom Stocks and the metadata column says Subsector. A stock/candle may appear
+in both universes. Each run snapshots membership/revision and rules; retries reuse
+that snapshot and saved PDFs. Existing S&P IDs, stored PDFs, delivery records and
+memberships are not rewritten/replayed. The S&P membership fallback excludes
+custom snapshots so the added universe cannot replace the S&P constituents.
+Existing due jobs run first. No new scanner, live signal table, alert baseline,
+portfolio enrollment or order is created by this report group.
+
+Sources: `custom_stock_reports.membership/jobs/run_due`,
+`stock_reports.run_due/process/artifacts`, `stock_report_pdf.render`,
+`telegram_documents.deliver_document`, `test_custom_stock_reports.py`.
+
+
+Deployment verification: source `e58da905c40bb787c93dbe8fd90d89965f94c152` on `codex/custom-stock-reports`, configuration revision 54 fully applied. Scanner fingerprint `07d0c139e7f53858`; UI unchanged. All exact-SHA builds and frozen smoke tests passed. The first monthly report checked 180 symbols and delivered 35 bullish / 1 bearish matches plus coverage notes (AGYS, EROC, NTSK, PSTG, RAL) to Periodic Stocks Reports, message IDs 6150–6152. All 12 prior runs and 78 saved PDFs remained byte-identical. `CUSTOM_STOCK_REPORTS_DEPLOYMENT.json` records source hashes, backups, CI links and verification limits.

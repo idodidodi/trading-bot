@@ -1,0 +1,1 @@
+Apply deployment.patch only to the matching Linux shared-engine baseline in hashes.json. The installed family_strategies package is required. The opt-in worker is off by default. See TELEGRAM_ALERT_LOGIC.md.

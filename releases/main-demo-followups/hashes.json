@@ -1,0 +1,22 @@
+{
+  "scanner.py": [
+    "081559fd05462a1c7c00cf15d992be4ce3df8af51cb8023f4fed2e91fcac0389",
+    "6fc136b1266c4e55d4ef0d5329cbc8ca7e2961b806612ad18cecf342c64900a0"
+  ],
+  "TELEGRAM_ALERT_LOGIC.md": [
+    "1982841bd9c81c717785b8e3aeab0231901ff6b35ae1386ef7746afb1a4f5e03",
+    "842e84986b3802ca2bcfb2fc8343c40ab82ca8e1e68fae93f88581c2b531ef15"
+  ],
+  "main_demo_followups.py": [
+    null,
+    "8d713a5a7213f25d30b9e8cd922d7d1c667764e2f8219ac1d1acca4a078af534"
+  ],
+  "test_main_demo_followups.py": [
+    null,
+    "a5023e4b66112d6f4b22a7461c4c2ede1a8b25c81ab4abc4b4ca34df3cb53e93"
+  ],
+  "cloud/main-demo-followups.sql": [
+    null,
+    "8ce56f80ab6381f792924b6374054f6f958d87942932c4597ed289028a3e5f52"
+  ]
+}

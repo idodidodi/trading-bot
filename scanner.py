@@ -620,6 +620,9 @@ def scanner_worker(store, config, rules, stop):
     heartbeat = threading.Thread(target=scanner_heartbeat, args=(store, finished), daemon=True)
     heartbeat.start()
     try:
+        if os.getenv('MAIN_DEMO_FOLLOWUPS') == '1':
+            import main_demo_followups
+            main_demo_followups.start(store,finished,stop)
         while True:
             try:
                 prepare_store(store)
