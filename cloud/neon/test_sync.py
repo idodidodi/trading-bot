@@ -1,5 +1,10 @@
 """Requires two disposable Unix-socket databases. All fixture writes roll back."""
 import os
+from unittest.mock import patch
+import json
+import io
+from contextlib import redirect_stdout
+import sync
 from pathlib import Path
 import unittest
 
@@ -62,6 +67,59 @@ class Sync(unittest.TestCase):
         self.assertEqual(snapshot(self.local,INST),snapshot(self.cloud,INST))
         self.assertEqual(self.local.execute('SELECT revision,applied_revision FROM bot_runtime.managed_config').fetchone(),(9,6))
         self.assertEqual(self.local.execute('SELECT count(*) FROM bot_runtime.config_history').fetchone()[0],1)
+
+    def test_display_and_restore(self):
+        self.call('telegram-group-sound',dict(action='save',revision=0,silent={'near':{'daily':True}}))
+        for rev,value in enumerate([True,False]):
+            self.call('display',dict(revision=rev,compact=value))
+            self.sync()
+            self.assertEqual(self.local.execute('SELECT compact,revision FROM public.dashboard_display').fetchone(),(value,rev+1))
+            self.assertFalse(self.call('display',user='user_2')['compact'])
+        self.cloud.execute('INSERT INTO api_private.settings_revocations(user_id) VALUES(%s)',(VIEWER,))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.call('display',user='user_2')
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.call('display',dict(revision=0,compact=True),user='user_2')
+        self.sync()
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.call('assets',user='user_2')
+        self.cloud.execute("UPDATE api_private.clerk_identities SET enabled=false WHERE subject='user_1'")
+        with self.assertRaises(psycopg.Error):
+            self.call('display')
+
+    def test_commit_log(self):
+        # Nested transactions model a commit failure without saving either fixture.
+        from contextlib import contextmanager
+        fail=False
+        @contextmanager
+        def connect(key):
+            local=key=='CONFIG_LOCAL_DSN'
+            db=self.local if local else self.cloud
+            with db.transaction():
+                db.execute('SET LOCAL ROLE '+('config_receiver' if local else 'config_replica'))
+                class Fixture:
+                    def execute(self,query,*args):
+                        if not query.startswith('SET TRANSACTION'):
+                            return db.execute(query,*args)
+                yield Fixture()
+                if local and fail:
+                    raise ValueError('synthetic commit failure')
+                db.execute('RESET ROLE')
+        with patch.object(sync,'connect',connect),patch.dict(os.environ,CONFIG_INSTALLATION=INST):
+            for revision,compact in enumerate([True,False]):
+                self.call('display',dict(revision=revision,compact=compact))
+                with redirect_stdout(io.StringIO()) as log:
+                    sync.run_once()
+                rows=[json.loads(line) for line in log.getvalue().splitlines()]
+                self.assertEqual([r['event'] for r in rows],['config_received','config_applied'])
+                self.assertTrue(all(set(r)=={'event','revision','utc'} and r['revision']==revision+2 for r in rows))
+                self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display').fetchone(),(compact,))
+            fail=True
+            self.call('display',dict(revision=2,compact=True))
+            with redirect_stdout(io.StringIO()) as log,self.assertRaisesRegex(ValueError,'synthetic'):
+                sync.run_once()
+            self.assertNotIn('config_applied',log.getvalue())
+            self.assertEqual(self.local.execute('SELECT compact FROM public.dashboard_display').fetchone(),(False,))
 
     def test_conflict(self):
         self.local.execute('UPDATE bot_runtime.managed_config SET revision=8')

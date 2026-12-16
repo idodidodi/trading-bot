@@ -38,11 +38,11 @@ GRANT SELECT,INSERT,UPDATE ON api_private.config_checkpoint TO config_receiver;
 GRANT SELECT ON auth.users,public.dashboard_installations,public.dashboard_members,
  api_private.clerk_identities,bot_runtime.runtime_control,bot_runtime.managed_config,
  bot_runtime.colmex_requests TO config_receiver;
-GRANT SELECT,INSERT,UPDATE ON public.telegram_routes,public.telegram_recipients,
+GRANT SELECT,INSERT,UPDATE ON public.dashboard_display,bot_runtime.telegram_group_sound,public.telegram_routes,public.telegram_recipients,
  public.telegram_alert_preferences,public.chasing_preferences,public.crypto_auto_chase_preferences,
  bot_runtime.telegram_asset_subscriptions,bot_runtime.near_group_preferences TO config_receiver;
 DO $$DECLARE rel regclass; BEGIN
- FOREACH rel IN ARRAY ARRAY['public.dashboard_members'::regclass,'public.dashboard_installations'::regclass,
+ FOREACH rel IN ARRAY ARRAY['public.dashboard_display'::regclass,'public.dashboard_members'::regclass,'public.dashboard_installations'::regclass,
   'public.telegram_routes'::regclass,'public.telegram_recipients'::regclass,
   'public.telegram_alert_preferences'::regclass,'public.chasing_preferences'::regclass,
   'public.crypto_auto_chase_preferences'::regclass] LOOP

@@ -1,0 +1,15 @@
+[Unit]
+Description=Dashboard configuration receiver
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/apps/dashboard-config
+EnvironmentFile=%h/.config/FamilyTradingBotPostgres/config-sync.env
+ExecStart=%h/apps/dashboard-config/.venv/bin/python -u sync.py listen
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

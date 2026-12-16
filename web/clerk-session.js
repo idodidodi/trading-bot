@@ -19,7 +19,7 @@
   await bundle(document,`https://${domain}/npm/@clerk/ui@1/dist/ui.browser.js`);
   await bundle(document,`https://${domain}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,key);
   const settingsOrigin=config.configOrigin && origin(config.configOrigin);
-  const settingsPaths=new Set(['assets','near-alerts','telegram-alerts','telegram-routing',
+  const settingsPaths=new Set(['assets','display','telegram-group-sound','near-alerts','telegram-alerts','telegram-routing',
    'chasing-settings','chasing-registration','crypto-auto-chase-settings'].map(name=>'/api/'+name));
   const clerk=window.Clerk;
   await clerk.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});

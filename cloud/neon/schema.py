@@ -6,6 +6,8 @@ import psycopg
 
 # No histories, sessions, event rows, device keys, brokers or token hashes.
 TABLES = {
+    'public.dashboard_display': 'installation,user_id',
+    'bot_runtime.telegram_group_sound': 'installation',
     'public.telegram_routes': 'installation',
     'public.telegram_recipients': 'installation,user_id',
     'public.telegram_alert_preferences': 'installation,user_id',
@@ -20,7 +22,9 @@ IDENTITY = ['auth.users', 'public.dashboard_installations', 'public.dashboard_me
 MANAGED = 'bot_runtime.managed_config'
 ROUTES = {
     '/api/assets': 'bot_runtime.asset_api',
-    '/api/near-alerts': 'public.dashboard_api',
+    '/api/near-alerts': 'public.dashboard_api_before_group_sound',
+    '/api/telegram-group-sound': 'public.dashboard_api',
+    '/api/display': 'public.display_settings',
     '/api/telegram-alerts': 'public.dashboard_api_before_near_preferences',
     '/api/telegram-routing': 'public.dashboard_api_before_rsi_pb',
     '/api/chasing-settings': 'public.dashboard_api_before_crypto_auto_chase',
@@ -95,19 +99,26 @@ GRANT INSERT,UPDATE ON bot_runtime.colmex_requests TO config_replica;
         print(f'GRANT SELECT ON {table} TO config_replica;')
         print(f'CREATE POLICY replica_read ON {table} FOR SELECT TO config_replica USING(true);')
     print("""
+-- This cloud-only deny list is deliberately excluded from replication.
+CREATE TABLE api_private.settings_revocations (
+ user_id uuid PRIMARY KEY REFERENCES auth.users(id), revoked_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON api_private.settings_revocations FROM PUBLIC,config_gateway,config_replica;
 CREATE FUNCTION api_private.config_request(iss text, subject_id text, inst uuid, op text, body jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE who uuid; result jsonb; version bigint;
 BEGIN
+ -- Serialize writes against a revocation before checking permission.
+ IF body <> '{}' THEN PERFORM 1 FROM api_private.head FOR UPDATE; END IF;
  SELECT user_id INTO who FROM api_private.clerk_identities
  WHERE issuer=iss AND subject=subject_id AND enabled;
  PERFORM set_config('request.jwt.claim.sub',who::text,true);
  IF who IS NULL OR NOT public.dashboard_can_view(inst)
+ OR EXISTS(SELECT FROM api_private.settings_revocations r WHERE r.user_id=who)
  OR NOT EXISTS(SELECT FROM bot_runtime.runtime_control WHERE installation=inst AND enabled)
  OR jsonb_typeof(body) IS DISTINCT FROM 'object' THEN
    RAISE insufficient_privilege;
  END IF;
- IF body <> '{}' THEN PERFORM 1 FROM api_private.head FOR UPDATE; END IF;
  CASE op""")
     for path, fn in ROUTES.items():
         print(f" WHEN '{path}' THEN result:={fn}(inst,op,body);")

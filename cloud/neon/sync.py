@@ -1,4 +1,5 @@
 """Single-installation replication. All connections supplied by the operator."""
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -14,6 +15,8 @@ from schema import TABLES, IDENTITY, MANAGED
 
 COLMEX = 'bot_runtime.colmex_requests'
 COLUMNS = {
+    'public.dashboard_display': 'installation,user_id,revision,compact',
+    'bot_runtime.telegram_group_sound': 'installation,revision,silent',
     'auth.users': 'id',
     'public.dashboard_installations': 'id,owner_id',
     'public.dashboard_members': 'installation,user_id,role,created_at',
@@ -119,6 +122,11 @@ def get_checkpoint(local, installation):
     return row
 
 
+def log_revision(event, revision):
+    print(json.dumps(dict(event=event, revision=int(revision),
+                          utc=datetime.now(timezone.utc).isoformat())), flush=True)
+
+
 def reconcile(local, cloud, installation):
     version, baseline = get_checkpoint(local, installation)
     current = cloud.execute('SELECT rev FROM api_private.head WHERE id=1 FOR UPDATE').fetchone()[0]
@@ -131,6 +139,7 @@ def reconcile(local, cloud, installation):
     if current == version and fingerprint(before)==baseline and cloud.execute(
             'SELECT installation FROM bot_runtime.runtime_control WHERE enabled').fetchone()==(uuid.UUID(installation),):
         return
+    log_revision('config_received', current)
     remote = snapshot(cloud, installation)
     expected = dict(remote)
     pushed = False
@@ -163,10 +172,14 @@ def reconcile(local, cloud, installation):
     if snapshot(local,installation)!=expected or snapshot(cloud,installation)!=expected:
         raise ValueError('Parity failure or unsupported deletion')
     checkpoint(local,installation,current,expected)
+    return current
 
 
 def connect(key):
     options=psycopg.conninfo.conninfo_to_dict(os.environ[key])
+    if key=='CONFIG_LOCAL_DSN' and (options.get('host')!='127.0.0.1' or options.get('hostaddr')
+            or options.get('dbname')!='trading_runtime'):
+        raise ValueError('Expected loopback trading_runtime')
     if key=='CONFIG_NEON_DSN' and (options.get('sslmode')!='verify-full' or
             not options.get('host','').endswith('.neon.tech') or options.get('hostaddr')):
         raise ValueError('Expected a verified Neon hostname')
@@ -178,12 +191,19 @@ def run_once(initial=False, local_only=False):
     installation=os.environ['CONFIG_INSTALLATION']
     with connect('CONFIG_LOCAL_DSN') as local:
         local.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        if not initial and local.execute("SELECT current_user").fetchone()[0]!='config_receiver':
+            raise ValueError('Expected receiver login')
         if local_only and get_checkpoint(local,installation)[1]==fingerprint(snapshot(local,installation)):
             return
         # Commit cloud first. Repeating identical data after a crash is harmless.
         with connect('CONFIG_NEON_DSN') as cloud:
             cloud.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
-            (seed if initial else reconcile)(local,cloud,installation)
+            if not initial and cloud.execute("SELECT current_user").fetchone()[0]!='config_replica':
+                raise ValueError('Expected replica login')
+            revision=(seed if initial else reconcile)(local,cloud,installation)
+    # Report success only after both database contexts committed.
+    if revision is not None:
+        log_revision('config_applied', revision)
 
 
 def listen():

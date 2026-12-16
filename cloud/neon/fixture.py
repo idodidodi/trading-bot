@@ -13,5 +13,6 @@ files,=[ast.literal_eval(node.value) for node in module.body if isinstance(node,
 with psycopg.connect('',autocommit=True) as db:
     if db.execute("SELECT to_regnamespace('auth')").fetchone()[0]:
         raise SystemExit('Expected a new fixture')
-    for name in files+['local-clerk-api.sql']:
+    for name in files+['kraken-futures.sql','telegram-group-sound.sql','local-clerk-api.sql']:
         db.execute((root/'cloud'/name).read_text(),prepare=False)
+    db.execute(Path(__file__).with_name('display.sql').read_text(),prepare=False)

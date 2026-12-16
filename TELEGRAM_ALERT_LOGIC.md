@@ -6,11 +6,22 @@ Local prototype only. Production still uses Linux PostgreSQL. With the opt-in
 Clerk settings origin, the Worker calls the existing per-user, group and owner
 validators in a configuration-only database. See `cloud/neon/schema.py`,
 `cloud/neon/gateway.mjs` and `web/clerk-session.js`. The Linux API rejects
-writes to these routes when CONFIG_AUTHORITY=neon (clerk_dashboard_api.py).
+reads and writes to these routes when CONFIG_AUTHORITY=neon (clerk_dashboard_api.py).
+
+Production SQL verified read-only on 2026-12-16 supports personal Boolean
+and per-timeframe silence, plus owner-only shared group silence. The optional
+UI retains separate controls for these. The production Linux scanner reads
+these formats. The scanner on this dashboard branch differs and must not
+replace the production scanner. See `cloud/telegram-notification-sound.sql`,
+`cloud/telegram-group-sound.sql`, and the Linux copies of `telegram_personal.py`
+and `telegram_group_sound.py`. These settings govern sound only. A missing
+timeframe uses the configured personal default or the existing group default.
+The optional Worker validates an active Clerk session and Neon checks membership
+and revocation on each operation. Settings access does not require Linux.
 
 A successful cloud save does not acknowledge scanner application. The bridge
 (`cloud/neon/sync.py`, `local.sql`) copies route, recipient, personal enable,
-silent, quiet-hour, NEAR enrollment and timeframe, chasing and asset settings
+per-timeframe personal and group sound, quiet-hour, NEAR enrollment and timeframe, chasing and asset settings
 atomically into the existing Linux tables. It preserves the scanner's applied
 revision and runs the existing asset projection trigger. The receiver reads
 the latest snapshot on notification or reconnect. Intermediate revisions can

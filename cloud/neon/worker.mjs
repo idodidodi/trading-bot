@@ -46,6 +46,16 @@ export default {
     },async event=>{
       const response=await room.fetch('https://internal/'+event,{method:'POST'});
       if (!response.ok) throw Error('Notification unavailable');
+    },async(sid,subject)=>{
+      if (!env.CLERK_SECRET_KEY) throw Error('Session verification unavailable');
+      const response=await fetch('https://api.clerk.com/v1/sessions/'+encodeURIComponent(sid),{
+        redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
+        headers:{Authorization:'Bearer '+env.CLERK_SECRET_KEY}
+      });
+      if (response.status===404) return false;
+      if (!response.ok) throw Error('Session verification unavailable');
+      const session=await response.json();
+      return session.id===sid && session.user_id===subject && session.status==='active';
     });
   }
 };

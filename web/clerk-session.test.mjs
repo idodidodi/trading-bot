@@ -9,7 +9,7 @@ function setup(signedIn=true){
  const session={id:'sess_one',getToken:async()=>'signed-token'};
  const clerk={session:signedIn?session:null,load:async()=>{},addListener:fn=>{clerk.listener=fn;},mountUserButton:()=>mounts.push('account'),mountSignIn:()=>mounts.push('signin')};
  const window={document,Clerk:clerk};let response=async()=>({ok:true,json:async()=>({rows:['private']})}),changes=0;
- const context=vm.createContext({window,URL,atob,AbortController,setTimeout,clearTimeout,fetch:async(...args)=>{requests.push(args);return response();}});
+ const context=vm.createContext({window,URL,atob,AbortController,setTimeout,clearTimeout,fetch:async(...args)=>{requests.push(args);return response(...args);}});
  vm.runInContext(source,context);
  const config={clerkPublishableKey:'pk_test_'+btoa('example.clerk.accounts.dev$'),apiOrigin:'https://api.example.com',installationId:'fixed-id'};
  return {clerk,scripts,requests,mounts,config,create:()=>window.createClerkDashboard(config,{onReady(){},onIdentityChange(){changes++;}}),respond:fn=>{response=fn;},changes:()=>changes};
@@ -53,4 +53,17 @@ test('optional settings origin is limited to approved operations',async()=>{
    await auth.request(path);
  assert.deepEqual(s.requests.map(([url])=>new URL(url).hostname),
    ['api.example.com','settings.example.com','settings.example.com','api.example.com','api.example.com']);
+});
+test('offline Linux cannot block cloud settings or overwrite the saved configuration',async()=>{
+ const s=setup();s.config.configOrigin='https://settings.example.com';const auth=await s.create();
+ s.respond(async url=>{
+  if(url.startsWith('https://api.example.com'))throw Error('offline');
+  return {ok:true,json:async()=>({revision:20,config:{assets:[]}})};
+ });
+ const assets=await auth.request('/api/assets');
+ assert.equal(assets.revision,20);
+ assert.match(assets.applied_revision,/unknown/);
+ await auth.request('/api/display',{revision:1,compact:true});
+ await auth.request('/api/telegram-group-sound');
+ assert.equal(s.requests.filter(([url])=>url.startsWith('https://api.example.com')).length,1);
 });
