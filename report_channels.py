@@ -64,11 +64,12 @@ def telegram(store, batch, body):
             'report-digest:' + batch, send)
 
 
-def email(batch, subject, body, attachments, recipients):
+def email(batch, subject, body, attachments, recipients, *, html):
     msg = EmailMessage()
     msg['From'], msg['To'], msg['Subject'] = SENDER, ', '.join(RECIPIENTS), subject
     msg['Message-ID'] = f'<periodic-{batch}@gmail.com>'
     msg.set_content(body)
+    msg.add_alternative(html, subtype="html")
     for name, data in attachments:
         msg.add_attachment(data, maintype='text', subtype='plain', filename=name)
     with smtplib.SMTP_SSL('smtp.gmail.com', 465, context=ssl.create_default_context(), timeout=20) as smtp:

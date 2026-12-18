@@ -94,6 +94,9 @@ class DigestTests(PostgresTestCase):
         self.assertIn('Weekly',body)
         self.assertEqual(body.count('Custom Stocks'),2)
         self.assertEqual(len(self.email.call_args.args[-2]),7)
+        html = self.email.call_args.kwargs['html']
+        self.assertEqual(html.count('<table '), 4)
+        self.assertLess(html.rindex('</table>'), html.index('· Reports'))
 
     def test_preclose_both_frames(self):
         self.now=ny('2026-07-31T14:00:00')
@@ -132,13 +135,42 @@ class DigestTests(PostgresTestCase):
 
 
 class MailTests(unittest.TestCase):
+    def test_summary_and_links(self):
+        run = dict(scheduled_at=ny('2026-11-30T16:20:00'), frame='daily', day='today',
+                   mode='close', strategies=['rsi', 'pin-bars', 'rsi-pb'],
+                   coverage=[dict(strategy='rsi'), dict(strategy='pin-bars'),
+                             dict(strategy='rsi-pb', reason='missing')],
+                   rows=[dict(strategy='rsi', direction=direction, ticker=ticker)
+                         for direction, tickers in [('bullish','AABC'), ('bearish','DE')]
+                         for ticker in tickers])
+        urls = {f'sp500-daily-today-{key}.pdf': f'https://example.org/{key}?a=1&b=2'
+                for key in ('rsi-bullish', 'rsi-bearish', 'coverage')}
+        html = digest.render([run], urls, True, True)[3]
+        self.assertIn('>3</a>', html)
+        self.assertIn('>2</a>', html)
+        self.assertIn('>60%</td>', html)
+        self.assertIn('>40%</td>', html)
+        self.assertEqual(html.count('>—</td>'), 4)
+        self.assertEqual(html.count('>0</td>'), 2)
+        self.assertEqual(html.count('>N/A</td>'), 2)
+        self.assertIn('S&amp;P 500', html)
+        self.assertIn('Partial batch', html)
+        self.assertIn('Incomplete coverage', html)
+        self.assertLess(html.index('</table>'), html.index('RSI divergence Bullish'))
+        self.assertIn('rsi-bullish?a=1&amp;b=2">RSI divergence Bullish</a>', html)
+        self.assertIn('coverage?a=1&amp;b=2">Coverage notes</a>', html)
+        self.assertEqual(html.count('https://'), html.count('href="https://'))
+
     def test_envelope_and_attachment(self):
         with patch.dict(os.environ,LINUX_MAILER_APP_CODE='dummy'),patch('smtplib.SMTP_SSL') as smtp:
             service=smtp.return_value.__enter__.return_value
             service.send_message.return_value={}
-            channels.email('abc','Subject','Body',[('abc.txt',b'NASDAQ:AAPL\n')],channels.RECIPIENTS)
+            channels.email('abc','Subject','Body',[('abc.txt',b'NASDAQ:AAPL\n')],channels.RECIPIENTS,
+                           html='<b>HTML body</b>')
             message=service.send_message.call_args.args[0]
             self.assertEqual(message['From'],channels.SENDER)
+            self.assertEqual(message.get_body(('html',)).get_content().strip(), '<b>HTML body</b>')
+            self.assertEqual(message.get_body(('plain',)).get_content().strip(), 'Body')
             file=next(message.iter_attachments())
             self.assertEqual(file.get_filename(),'abc.txt')
             self.assertEqual(file.get_payload(decode=True),b'NASDAQ:AAPL\n')

@@ -50,6 +50,22 @@ def group_ready(store, now):
             db.execute("UPDATE stock_report_runs SET state='digest-batched' WHERE id=ANY(%s)", (keys,))
 
 
+def summary_row(strategy, counts, links, evaluated):
+    total = sum(counts)
+    bullish = round(100 * counts[0] / total, 1) if total else None
+    shares = ('—', '—') if not total else (f'{bullish:g}%', f'{100-bullish:g}%')
+    cells = [escape(LABELS[strategy])]
+    for count, url in zip(counts, links):
+        cells.append(f'<a href="{escape(url)}">{count}</a>' if count
+                     else '0' if evaluated else 'N/A')
+    cells.extend(shares)
+    colors = ('#142943', '#142943', '#142943', '#087451', '#ad3645')
+    return '<tr>' + ''.join(
+        f'<td style="padding:8px 3px;border-bottom:1px solid #dee7ef;color:{color};'
+        f'text-align:{"left" if i == 0 else "center"}">{value}</td>'
+        for i, (value, color) in enumerate(zip(cells, colors))) + '</tr>'
+
+
 def render(runs, urls, pending, has_txt):
     from stock_reports import ZONE, DIRECTIONS
     first = runs[0]
@@ -61,9 +77,13 @@ def render(runs, urls, pending, has_txt):
     lines.append('💡 Tap a report to view it online or download the original PDF.')
     if has_txt: lines.append('📧 TradingView TXT files are sent by email.')
     plain = [heading]
+    summaries = ['<div style="font:14px Arial,sans-serif;color:#142943;max-width:640px">',
+                 f'<h2>TradingView Watchlists</h2><p>{escape(heading)}</p>']
+    details = []
     if pending:
         lines.append('⏳ Partial batch. Outstanding reports will follow when ready.')
         plain.append('Partial batch. Additional scans are pending.')
+        summaries.append(f'<p>{plain[-1]}</p>')
     for run in runs:
         group = run.get('report_group', {})
         title = group.get('label','S&P 500') + ' · ' + run['frame'].title()
@@ -73,32 +93,55 @@ def render(runs, urls, pending, has_txt):
             prefix += '-preclose'
         lines.append('\n<b>' + escape(title) + '</b>')
         plain.append('\n' + title)
+        summaries.append(f'<h3>{escape(title)} · Summary</h3>')
+        reports = []
         if any(c.get('reason') for c in run['coverage']):
             lines.append('⚠️ Incomplete coverage')
             plain.append('Incomplete coverage')
+            summaries.append('<p>Incomplete coverage</p>')
+        summaries.append('<table style="width:100%;border-collapse:collapse;font-size:13px">'
+                         '<tr style="background:#eef3f8">' + ''.join(
+                             f'<th scope="col" style="padding:8px 2px">{label}</th>'
+                             for label in ('Strategy', 'Bullish', 'Bearish', 'Bullish %', 'Bearish %'))
+                         + '</tr>')
         for strategy in run['strategies']:
+            counts, links = [], []
             parts = []
             evaluated = any(c['strategy']==strategy and not c.get('reason') for c in run['coverage'])
             for direction, icon in zip(DIRECTIONS, ('🟢','🔴')):
                 name = f'{prefix}-{strategy}-{direction}.pdf'
                 count = len({r['ticker'] for r in run['rows']
                              if r['strategy']==strategy and r['direction']==direction})
+                counts.append(count)
+                links.append(urls[name] if count else None)
                 label = direction.title() + (f' ({count})' if count or evaluated else ' unavailable')
                 if count:
+                    reports.append(f'<p><a href="{escape(urls[name])}">'
+                                   f'{escape(LABELS[strategy])} {direction.title()}</a> ({count})</p>')
                     plain.append(f'{LABELS[strategy]} {label} — {urls[name]}')
                     label = f'<a href="{escape(urls[name])}">{label}</a>'
                 parts.append(icon + ' ' + label)
             lines.append(escape(LABELS[strategy]) + '  ' + ' · '.join(parts))
+            summaries.append(summary_row(strategy, counts, links, evaluated))
+        summaries.append('</table>')
         coverage = prefix + '-coverage.pdf'
         if coverage in urls:
             lines.append(f'<a href="{escape(urls[coverage])}">Coverage notes</a>')
             plain.append('Coverage notes — ' + urls[coverage])
+            reports.append(f'<p><a href="{escape(urls[coverage])}">Coverage notes</a></p>')
+        if reports:
+            details.append(f'<h3>{escape(title)} · Reports</h3>')
+            details.extend(reports)
     if not has_txt:
         lines.append('No matching watchlists to email.')
     if any('tradingview_symbols' in r and any(row['ticker'] not in r['tradingview_symbols']
            for row in r['rows']) for r in runs):
         plain.append('Verify unprefixed symbols before import. Exchange metadata was unavailable.')
-    return '\n'.join(lines), 'TradingView Watchlists | ' + frames + ' | ' + date, '\n'.join(plain)
+        details.append(f'<p>{escape(plain[-1])}</p>')
+    if has_txt:
+        details.append('<p>TradingView TXT files are attached for import.</p>')
+    html = ''.join(summaries + details) + '</div>'
+    return '\n'.join(lines), 'TradingView Watchlists | ' + frames + ' | ' + date, '\n'.join(plain), html
 
 
 def allowed(store):
@@ -150,7 +193,7 @@ def dispatch(store, row, now):
             channels.publish(name[:-4]+'.html',pages[name],urls[name])
         with store.connect() as db:
             db.execute('UPDATE report_digests SET published=true WHERE id=%s',(batch,))
-    body, subject, plain = render(runs,urls,pending,bool(txt))
+    body, subject, plain, html = render(runs,urls,pending,bool(txt))
     if not sent and allowed(store) and time.time() < min(r['expires_at'] for r in runs)/1000:
         try:
             channels.telegram(store,batch,body)
@@ -162,7 +205,7 @@ def dispatch(store, row, now):
             sent = True
     remaining = [a for a in channels.RECIPIENTS if a not in emailed]
     if txt and remaining and allowed(store) and (sent or time.time() < min(r['expires_at'] for r in runs)/1000):
-        accepted = channels.email(batch,subject,plain,txt,remaining)
+        accepted = channels.email(batch,subject,plain,txt,remaining,html=html)
         emailed.extend(accepted)
         with store.connect() as db:
             db.execute('UPDATE report_digests SET emailed=%s WHERE id=%s',(emailed,batch))
