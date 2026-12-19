@@ -20,6 +20,7 @@ import urllib.error
 
 from platform_app import ROOT, Store, database_busy, load_env, load_rules, validate_signal, rsi_divergence_matches
 
+NEAR_EXCLUDED_FRAMES = ('5m', '15m', '30m')
 TIMEFRAMES = {'5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', 'daily': '1day', 'weekly': '1week', 'monthly': '1month'}
 
 
@@ -359,7 +360,7 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
             scan_frames.sort(key=lambda frame: frame=='5m')
         for timeframe in scan_frames:
             # Apply after subscription expansion, including during catch-up.
-            if configured_asset['id'].replace('/', '').upper() == 'NEARUSD' and timeframe in ('5m', '15m', '30m'):
+            if configured_asset['id'].replace('/', '').upper() == 'NEARUSD' and timeframe in NEAR_EXCLUDED_FRAMES:
                 continue
             asset = for_timeframe(configured_asset, timeframe)
             strategies = list(selected_strategies) if timeframe in selected_frames else (['ma-cross'] if 'ma-cross' in selected_strategies else [])

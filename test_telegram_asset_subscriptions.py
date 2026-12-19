@@ -53,14 +53,14 @@ class DeliveryTests(PostgresTestCase):
         from test_hidden_divergence import sample
         bars,_=sample()
         asset=dict(id='NEARUSD',provider='csv',symbol='NEAR/USD',market='crypto',enabled=True,
-                   timeframes=['4h','5m'],scan_strategies=['rsi','pin-bars'],
-                   strategy_timeframes={'rsi':['5m'],'pin-bars':['4h']})
+                   timeframes=['4h','1h'],scan_strategies=['rsi','pin-bars'],
+                   strategy_timeframes={'rsi':['1h'],'pin-bars':['4h']})
         with patch('scanner.read_csv',return_value=bars):
             rows=scan_once(self.store,dict(assets=[asset],timeframes=['4h']),load_rules(),bars[-1].end)
         rows={r['timeframe']:r for r in rows}
         self.assertEqual(rows['4h']['rsi_status'],'disabled')
-        self.assertEqual(rows['5m']['pin_bars']['status'],'disabled')
-        self.assertEqual(rows['5m']['status'],'baseline set')
+        self.assertEqual(rows['1h']['pin_bars']['status'],'disabled')
+        self.assertEqual(rows['1h']['status'],'baseline set')
 
     def test_five_minute_exception_reaches_only_exact_subscription(self):
         from telegram_routing import deliver_routed

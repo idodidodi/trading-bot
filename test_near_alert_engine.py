@@ -100,6 +100,20 @@ class LiveTests(PostgresTestCase):
             db.execute("INSERT INTO near_group_preferences(chat,subscriptions) VALUES('-1004484031372',%s::jsonb)",(json.dumps({'rsi':[],'trend-pin-bars':['5m']}),))
         self.asset=dict(id='NEARUSD',symbol='NEAR/USD',provider='csv',path='unused',scan_strategies=['rsi'],timeframes=['5m'])
 
+    def test_near_minimum_overrides_asset_and_subscription_frames(self):
+        short = ['5m', '15m', '30m']
+        state = dict(preferences=[('group', {'rsi': short + ['1h'], 'trend-pin-bars': short}, {})],
+                     subscriptions=[], services=[], routes={}, people=[])
+        config = dict(assets=[self.asset], timeframes=['5m'])
+        bars = sample()
+        with patch('near_alerts.snapshot', return_value=state), patch('scanner.read_csv', return_value=bars) as fetch:
+            rows = scan_once(self.store, config, load_rules(), bars[-1].end)
+        fetch.assert_called_once()
+        self.assertIn('1h', [row['timeframe'] for row in rows])
+        self.assertFalse(any(row['timeframe'] in short for row in rows))
+
+    # Exercise historical 5m engine behavior independently of live scheduling.
+    @patch('scanner.NEAR_EXCLUDED_FRAMES', ())
     def test_no_subscriber_skips_fetch_and_resumption_sets_baseline(self):
         state=dict(preferences=[],subscriptions=[],services=[],routes={},people=[])
         config=dict(assets=[self.asset],timeframes=['5m'])

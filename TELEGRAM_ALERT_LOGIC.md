@@ -16,7 +16,7 @@ and `near_alerts.allows_destination`. Other groups retain their routes and
 preferences. The scanner minimum applies globally to new NEAR signals.
 
 Production configuration revision 69 still lists all three short intervals.
-This source restriction requires scanner deployment.
+Verified on trading-linux after applying the filter from 54e6b98, scan coverage begins at 1h despite those saved selections.
 
 ## Periodic HTML reports and market data — last reviewed 2026-12-15
 

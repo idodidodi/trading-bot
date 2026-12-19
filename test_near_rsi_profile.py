@@ -70,6 +70,8 @@ class ProfileTests(unittest.TestCase):
 
 
 class ProfileDatabaseTests(PostgresTestCase):
+    # Exercise historical 5m engine behavior independently of live scheduling.
+    @patch('scanner.NEAR_EXCLUDED_FRAMES', ())
     def test_scanner_baseline_and_one_profile_after_restart(self):
         store=TestStore();prepare_store(store)
         bars,values=sample()

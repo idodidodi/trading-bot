@@ -93,6 +93,8 @@ class ContextTests(PostgresTestCase):
         near=next(a for a in updated['assets'] if a['id']=='NEARUSD')
         self.assertIn('5m',near['timeframes']);self.assertIn('1h',near['timeframes']);self.assertIn('rsi',near['scan_strategies'])
         self.assertEqual(near['timeframe_providers']['5m'],'kraken')
+    # Exercise historical 5m engine behavior independently of live scheduling.
+    @patch('scanner.NEAR_EXCLUDED_FRAMES', ())
     def test_scanner_generates_five_minute_signal_using_cache_without_extra_analysis(self):
         from dataclasses import replace
         from test_scanner import fixture
@@ -118,6 +120,8 @@ class ContextTests(PostgresTestCase):
         with patch('shared_kraken.fetch',side_effect=AssertionError('Scheduled retry must use cache')):
             scan_once(self.store,config,rules,rows[256].end)
         self.assertEqual(len(consume(self.store,project['token'])['events']),1)
+    # Exercise historical 5m engine behavior independently of live scheduling.
+    @patch('scanner.NEAR_EXCLUDED_FRAMES', ())
     def test_normal_higher_timeframe_scan_populates_context_before_five_minute_publication(self):
         from dataclasses import replace
         from test_scanner import fixture
