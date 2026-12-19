@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.version.outputs.version }}
-      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,41 +31,10 @@ jobs:
     uses: ./.github/workflows/linux-release.yml
     with:
       release_version: ${{ needs.prepare.outputs.version }}
-  windows:
-    needs: prepare
-    uses: ./.github/workflows/windows-release.yml
-    with:
-      release_version: ${{ needs.prepare.outputs.version }}
   publish:
-    needs: [prepare, linux, windows]
-    # Migration artifacts must never enter the legacy auto-update release channel.
-    # A separately reviewed manual release/cutover workflow is required.
+    needs: [prepare, linux]
+    # Legacy executable publication stays disabled pending a separate cutover.
     if: ${{ false }}
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: family-trading-bot-*-${{ github.sha }}
-          merge-multiple: true
-          path: dist
-      - name: Verify complete release package
-        env:
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          python scripts/release-version.py apply
-          python scripts/release-version.py verify
-      - name: Publish both platforms together
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          tag="v$RELEASE_VERSION"
-          # Keep the release invisible to updaters until all four assets are uploaded.
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Family Trading Bot $RELEASE_VERSION" --notes-file CHANGELOG.md
-          fi
-          gh release upload "$tag" dist/FamilyTradingBot-linux-x86_64 dist/linux-x86_64-update.json dist/FamilyTradingBot.exe dist/windows-update.json --clobber
-          gh release edit "$tag" --draft=false --latest
+      - run: echo "Legacy publishing is disabled."
