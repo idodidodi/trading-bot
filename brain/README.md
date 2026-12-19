@@ -39,3 +39,29 @@ These ratings have no calibrated relationship to returns.
 To disable, stop the worker and remove the wake trigger with
 `DROP TRIGGER IF EXISTS brain_signal_ready ON bot_runtime.signal_events`.
 Retain the checkpoint and projection together for recovery.
+
+## Countertrend adjustment in shadow mode
+
+Apply the updated install.sql before restarting the worker. The worker also
+needs SELECT on bot_runtime.candle_cache and INSERT on brain.pin_momentum.
+Existing projected signals are not backfilled. For each newly observed live
+standard pin bar, the worker saves the trend once. The scanner writes the
+cache before detection (scanner.py, managed_assets.cache_candles). The
+pin's candle_at is its start (pin_bars.detect).
+
+Use the last 20 cached bars for the exact feed and timeframe ending at or
+before the pin's start. This measures available bars across session gaps,
+without checking for missing intervals. A strong trend requires all three
+
+- First to last close moves at least four median high-low ranges.
+- Absolute net movement is at least 60% of total absolute close changes.
+- At least 13 of the 19 changes agree with the net direction.
+
+A bearish pin against a rise or bullish pin against a decline loses one
+star (2 to 1 or 4 to 3). The view shows prior_momentum and explains the
+deduction in reason. RSI ratings are unaffected, including later RSI
+matches with these pins. Missing timing, insufficient or malformed price
+history, zero median range and neutral trends cause no deduction. Later
+cache changes do not revise the snapshot. Thresholds are experimental.
+
+See [the personal feedback plan](feedback-plan.md).

@@ -23,14 +23,26 @@ CREATE TABLE IF NOT EXISTS brain.signals (
 CREATE INDEX IF NOT EXISTS brain_pair_lookup
     ON brain.signals(source, direction, strategy, occurred_at DESC) WHERE active;
 
+-- Keep the original view column order compatible with existing installations.
+CREATE TABLE IF NOT EXISTS brain.pin_momentum (
+    signal_id text PRIMARY KEY REFERENCES brain.signals ON DELETE CASCADE,
+    trend text NOT NULL CHECK (trend IN ('bullish','bearish','neutral','unknown'))
+);
+
 -- Derive current ratings so a late parent or invalidation also changes
 -- downstream matches. The later signal owns the rating in either sequence.
 CREATE OR REPLACE VIEW brain.ratings AS
 SELECT s.*, parent.signal_id AS parent_id, parent.timeframe AS parent_timeframe,
-       CASE WHEN parent.signal_id IS NULL THEN 2 ELSE 4 END AS stars,
+       CASE WHEN parent.signal_id IS NULL THEN 2 ELSE 4 END
+           - CASE WHEN m.trend <> s.direction AND m.trend IN ('bullish','bearish')
+                  THEN 1 ELSE 0 END AS stars,
        CASE WHEN parent.signal_id IS NULL THEN s.strategy
-            ELSE parent.strategy || ' -> ' || s.strategy END AS reason
+            ELSE parent.strategy || ' -> ' || s.strategy END
+           || CASE WHEN m.trend <> s.direction AND m.trend IN ('bullish','bearish')
+                   THEN ' (-1 against ' || m.trend || ' momentum)' ELSE '' END AS reason,
+       m.trend AS prior_momentum
 FROM brain.signals s
+LEFT JOIN brain.pin_momentum m ON s.strategy = 'pin-bars' AND m.signal_id = s.signal_id
 LEFT JOIN LATERAL (
     SELECT p.signal_id, p.timeframe, p.strategy
     FROM brain.signals p

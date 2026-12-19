@@ -1,9 +1,50 @@
 """Shadow-only projection of the committed signal stream. No execution client."""
 import logging
+import math
+from statistics import median
 import os
 import time
 
 import psycopg
+
+
+LOOKBACK = 20
+MIN_RANGES = 4
+MIN_EFFICIENCY = 0.60
+MIN_ALIGNED = 13
+
+
+def momentum(bars):
+    """Classify completed bars in chronological order, excluding the pin."""
+    if len(bars) != LOOKBACK:
+        return 'unknown'
+    for high, low, close in bars:
+        if (not all(v is not None and math.isfinite(v) for v in (high, low, close))
+                or not low <= close <= high):
+            return 'unknown'
+    typical = median(high - low for high, low, _ in bars)
+    steps = [b[2] - a[2] for a, b in zip(bars, bars[1:])]
+    net = bars[-1][2] - bars[0][2]
+    if (typical <= 0 or abs(net) < MIN_RANGES * typical
+            or abs(net) < MIN_EFFICIENCY * sum(map(abs, steps))
+            or sum((step > 0 if net > 0 else step < 0) for step in steps) < MIN_ALIGNED):
+        return 'neutral'
+    return 'bullish' if net > 0 else 'bearish'
+
+
+def snapshot_momentum(db, event):
+    start = event['evidence'].get('candle_at')
+    trend = 'unknown'
+    if type(start) is int and 0 < start < event['occurred_at']:
+        rows = db.execute("""
+            SELECT high, low, close FROM bot_runtime.candle_cache
+            WHERE feed=%s AND timeframe=%s AND start < %s AND "end" <= %s
+            ORDER BY start DESC LIMIT %s
+            """, (event['instrument']['source'], event['timeframe'], start, start,
+                  LOOKBACK)).fetchall()
+        trend = momentum(rows[::-1])
+    db.execute("""INSERT INTO brain.pin_momentum VALUES (%s, %s)
+                  ON CONFLICT DO NOTHING""", (event['signal_id'], trend))
 
 
 def apply_event(db, cursor, event):
@@ -23,6 +64,9 @@ def apply_event(db, cursor, event):
         """, (event['signal_id'], cursor, event['instrument']['source'],
               event['direction'], event['strategy'], event['timeframe'],
               event['occurred_at'], event['kind'] != 'invalidated'))
+
+    if event['strategy'] == 'pin-bars' and event['kind'] != 'invalidated':
+        snapshot_momentum(db, event)
 
 
 def drain(db, page_size=500):

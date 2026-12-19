@@ -8,11 +8,23 @@ import unittest
 
 import psycopg
 
-from brain.worker import drain
+from brain.worker import drain, momentum
 from signal_service import publish
 
 
 class ShadowTest(unittest.TestCase):
+    def test_momentum(self):
+        def classify(prices):
+            return momentum([(x + 1, x - 1, x) for x in prices])
+
+        self.assertEqual(classify(range(20)), 'bullish')
+        self.assertEqual(classify(range(20, 0, -1)), 'bearish')
+        self.assertEqual(classify(range(19)), 'unknown')
+        self.assertEqual(classify([0] * 10 + [100] * 10), 'neutral')
+        self.assertEqual(classify([x / 10 for x in range(20)]), 'neutral')
+        self.assertEqual(classify([0, 20] * 10), 'neutral')
+        self.assertEqual(classify([*range(19), float('nan')]), 'unknown')
+
     def test_shadow(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as root:
             data = root + '/db'
@@ -28,9 +40,46 @@ class ShadowTest(unittest.TestCase):
                         db.execute('CREATE ROLE ' + role)
                     db.execute(Path('cloud/signal-service.sql').read_text())
                     db.execute(Path('brain/install.sql').read_text())
+                    db.execute(Path('brain/install.sql').read_text())
+                    db.execute("""CREATE TABLE candle_cache(feed text, timeframe text,
+                        start bigint, "end" bigint, high float, low float, close float)""")
+                    self.check_momentum(db)
                     self.check_events(db, dsn)
             finally:
                 subprocess.run(['pg_ctl', '-D', data, '-m', 'fast', '-w', 'stop'], check=True)
+
+    def check_momentum(self, db):
+        with db.transaction(force_rollback=True):
+            db.execute("""INSERT INTO candle_cache
+                SELECT feed, tf, i*3600000, (i+1)*3600000, price+1, price-1, price
+                FROM generate_series(1,22) i,
+                (VALUES ('a','1h'),('b','1h'),('a','5m')) f(feed,tf),
+                LATERAL (SELECT CASE WHEN i>20 THEN 500
+                    WHEN feed='a' AND tf='1h' THEN 100-i ELSE i END price) p""")
+            pin = dict(source='a', symbol='X', version='v1', timeframe='1h',
+                       direction='bullish', candle_at=21*3600000, confirmed_at=22*3600000)
+            publish(db, 'pin-bars', pin)
+            publish(db, 'pin-bars', pin | dict(direction='bearish'))
+            publish(db, 'pin-bars', pin | dict(source='b', direction='bearish'))
+            publish(db, 'pin-bars', pin | dict(source='missing'))
+            drain(db)
+
+            def scores():
+                return db.execute("""SELECT stars, prior_momentum FROM brain.ratings
+                    WHERE strategy='pin-bars' ORDER BY source, direction""").fetchall()
+
+            self.assertEqual(scores(), [(2, 'bearish'), (1, 'bearish'),
+                                        (1, 'bullish'), (2, 'unknown')])
+            db.execute('DELETE FROM candle_cache')
+            publish(db, 'pin-bars', pin, kind='updated')
+            parent = pin | dict(confirmed_at=21*3600000)
+            publish(db, 'rsi', parent)
+            drain(db)
+            self.assertEqual(scores()[1], (3, 'bearish'))
+            self.assertEqual(db.execute("SELECT stars FROM brain.ratings WHERE strategy='rsi'").fetchone(), (2,))
+            publish(db, 'rsi', parent, kind='invalidated')
+            drain(db)
+            self.assertEqual(scores()[1], (1, 'bearish'))
 
     def check_events(self, db, dsn):
         def send(strategy, at, direction='bullish', source='kraken:XRP', **options):
