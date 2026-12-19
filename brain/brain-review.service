@@ -1,0 +1,13 @@
+[Unit]
+Description=Prepare private weekly Brain feedback reports
+After=postgresql.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=/etc/trading-bot/brain-review.env
+WorkingDirectory=/opt/brain-review
+ExecStart=/opt/brain-review/.venv/bin/python -m brain.reviewer
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict

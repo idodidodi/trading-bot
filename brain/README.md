@@ -65,3 +65,51 @@ history, zero median range and neutral trends cause no deduction. Later
 cache changes do not revise the snapshot. Thresholds are experimental.
 
 See [the personal feedback plan](feedback-plan.md).
+
+## Private feedback and weekly review
+
+This optional extension adds no scoring or alert rules. The page presents
+25 recent active ratings. It freezes the first response per viewer and signal
+(including the parent, momentum and machine stars), even if refreshed later.
+“Shown” means served to the page, not proof the person read it. Good and Bad
+record preferences. Clear removes the current vote from analysis. Old edits
+and notes remain in the private vote history. Bump the display version when
+a future change to scoring is explicitly approved.
+
+The deterministic weekly reviewer uses the last complete Monday–Sunday UTC
+week and the preceding four weeks. It assigns each setup once by latest edit
+time, or first display for untouched cards. Cleared votes count as skipped.
+Invalidation reflects signal state at review time. Reports are immutable per
+week and viewer. The page shows the latest available report. No report is
+created after five weeks without activity. Correlation is Spearman's rho
+with tied ranks and Bad=0, Good=1. It is undefined with no variation.
+
+The report highlights Bad at 3+ stars and Good at 1–2 stars. Within the
+same strategy, side, timeframe, momentum and star level, at least 4 in 5
+disagreeing votes (minimum 5 observations) prompt a one-star what-if
+question. These are report heuristics, not trading criteria. The reviewer
+does not use an external model, send messages or apply changes. Discuss
+any proposal separately and obtain explicit approval first.
+
+### Installation after publication approval
+
+1. Verify the active Clerk gateway, role permissions, runtime installation
+   and shadow worker. Apply brain/feedback.sql as dashboard function owner
+   after brain/install.sql and the current dashboard migrations. It wraps
+   public.dashboard_api and delegates unrelated calls unchanged. Apply last
+   and never reinstall over a subsequent wrapper without checking the chain.
+2. Use a dedicated restricted login with only USAGE on schema brain, SELECT
+   on brain.review_input and INSERT on brain.reviews. Supply its loopback
+   BRAIN_REVIEW_DATABASE_URL via root-only /etc/trading-bot/brain-review.env.
+   Install brain/reviewer.py under /opt/brain-review/brain and a Python 3.11+
+   environment with psycopg 3 under /opt/brain-review/.venv, readable by
+   the systemd dynamic user. Install the service and timer as system units.
+   Enable only the timer for Monday 06:00 UTC. Stop and disable the timer
+   to suspend reports. No scanner process is needed for review.
+3. Overlay only brain/dashboard/ as /brain/ in the active Clerk Pages build.
+   Keep its /web/config.js and /web/clerk-session.js. Use the direct /brain/
+   URL. Do not replace the Clerk site with this branch's legacy web bundle.
+
+Run python -m unittest brain.test_shadow using a private disposable cluster.
+Run node brain/test_dashboard.cjs with Playwright and Chrome for a mocked
+Clerk browser test. Neither test requires a production connection.

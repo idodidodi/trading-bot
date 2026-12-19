@@ -1,6 +1,6 @@
 # Personal feedback and rule review
 
-Proposed only. Keep the shared scanner, original signals, Telegram delivery
+The first implementation covers voting and weekly reports. Personal rule changes remain a proposal. Keep the shared scanner, original signals, Telegram delivery
 and other users' ratings unchanged. Personal ranking is opt-in and can be
 turned off without losing feedback.
 
@@ -43,7 +43,7 @@ sample counts, example signals and the effect of a simulated +1 or -1
 on prior ratings. Ask the user to approve, revise or decline. No response
 leaves rules unchanged. A single vote never changes future ratings.
 
-After explicit approval, apply a versioned rule to future matches for that
+Future work after explicit approval would apply a versioned rule to future matches for that
 user only. Start with a total adjustment capped at one star either way,
 bounded to 1–5. Show machine and personal stars separately with reasons.
 Record approval, effective time and rollback history. Compare agreement

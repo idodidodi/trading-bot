@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My signal review</title>
+<link rel="stylesheet" href="./feedback.css">
+<header><a href="/">← Dashboard</a><div id="clerk-account"></div></header>
+<main>
+<h1>My signal review</h1>
+<div id="login"></div>
+<p id="status" role="status">Checking your session…</p>
+<section id="private" hidden>
+<p>Would you choose this setup? Your votes are private. Shared signals and machine stars stay unchanged.</p>
+<details><summary>Weekly review</summary><div id="review"></div></details>
+<h2>Latest setups</h2>
+<p>Machine stars are saved on first display. Times are local.</p>
+<div id="cards"></div>
+</section>
+</main>
+<script src="/web/config.js"></script>
+<script src="/web/clerk-session.js"></script>
+<script type="module" src="./feedback.js"></script>
+</html>

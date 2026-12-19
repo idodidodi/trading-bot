@@ -43,6 +43,9 @@ class ShadowTest(unittest.TestCase):
                     db.execute(Path('brain/install.sql').read_text())
                     db.execute("""CREATE TABLE candle_cache(feed text, timeframe text,
                         start bigint, "end" bigint, high float, low float, close float)""")
+                    from brain.test_feedback import check_feedback, check_summary
+                    check_summary(self)
+                    check_feedback(self, db)
                     self.check_momentum(db)
                     self.check_events(db, dsn)
             finally:
