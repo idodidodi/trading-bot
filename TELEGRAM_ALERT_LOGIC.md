@@ -1,5 +1,23 @@
 # Telegram alert logic — canonical reference
 
+## NEAR/USD minimum scan interval — last reviewed 2026-12-19
+
+In local source, `scanner.scan_once` skips NEARUSD (including NEAR/USD)
+on 5m, 15m and 30m after assembling the frame list, before strategy planning
+or fetching candles. This applies to normal and catch-up scans. Group and
+personal requests cannot restore those scans. The existing 1h, 4h, daily,
+weekly and monthly rules remain in effect. The scanner filter does not edit preferences,
+prior demand records or shared alert queues.
+
+Separately verified in production on 2026-12-19, the dedicated NEAR Telegram
+group has empty RSI and trend Pin-Bar selections (revision 1) and its asset
+subscription is disabled. This blocks all frames via `telegram_asset_subscriptions`
+and `near_alerts.allows_destination`. Other groups retain their routes and
+preferences. The scanner minimum applies globally to new NEAR signals.
+
+Production configuration revision 69 still lists all three short intervals.
+This source restriction requires scanner deployment.
+
 ## Periodic HTML reports and market data — last reviewed 2026-12-15
 
 The dedicated Pages gateway and PDF digest were activated at 6c5d645.

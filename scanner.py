@@ -358,6 +358,9 @@ def scan_once(store, config, rules, now=None, stop=None, catchup=False, run_mome
         if context_target(configured_asset):
             scan_frames.sort(key=lambda frame: frame=='5m')
         for timeframe in scan_frames:
+            # Apply after subscription expansion, including during catch-up.
+            if configured_asset['id'].replace('/', '').upper() == 'NEARUSD' and timeframe in ('5m', '15m', '30m'):
+                continue
             asset = for_timeframe(configured_asset, timeframe)
             strategies = list(selected_strategies) if timeframe in selected_frames else (['ma-cross'] if 'ma-cross' in selected_strategies else [])
             strategies = [s for s in strategies if timeframe in configured_asset.get('strategy_timeframes', {}).get(s, scan_frames)]
