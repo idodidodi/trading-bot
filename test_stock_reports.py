@@ -227,7 +227,7 @@ class DurableReportTests(PostgresTestCase):
         coverage=[dict(ticker='AAPL',strategy=s,reason='',candles=250) for s in reports.STRATEGIES]
         with patch('stock_reports.evaluate',return_value=(rows,coverage)):
             _,send=self.process()
-        self.assertEqual(send.call_count,16) # weekly/monthly RSI only; pin PDFs move to pre-close
+        self.assertEqual(send.call_count,20) # 3 weekly + 2 monthly strategies, both directions, PDF and TXT
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM stock_report_runs WHERE state='sent'").fetchone()[0],2)
             for table in ('signals','pin_bar_signals','bb_pin_bar_signals','rsi_pb_signals','notification_queue','scan_state','pin_bar_state','bb_pin_bar_state','rsi_pb_state'):

@@ -43,7 +43,8 @@ def schedules(now):
     morning = datetime.combine(local.date(), wall_time(8), ZONE)
     midnight = datetime.combine(local.date()+timedelta(days=1), wall_time.min, ZONE)
     if local.weekday() == 6:
-        add('weekly', 'weekly', 'closed', morning, midnight)
+        add('weekly', 'weekly', 'closed', morning, midnight,
+            strategies=(*RSI_STRATEGIES, 'pin-bars'))
     if local.day == 1:
         add('monthly', 'monthly', 'closed', morning, midnight)
     day = ny.date()

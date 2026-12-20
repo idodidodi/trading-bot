@@ -68,7 +68,8 @@ class ScheduleTests(unittest.TestCase):
         instant=int(datetime(2026,11,1,8,tzinfo=reports.ZONE).timestamp()*1000)
         for name,job in reports.schedules(instant).items():
             self.assertIn(name,('weekly','monthly'))
-            self.assertEqual(job['strategies'],['rsi','rsi-pb'])
+            expected = ['rsi','rsi-pb','pin-bars'] if name == 'weekly' else ['rsi','rsi-pb']
+            self.assertEqual(job['strategies'],expected)
             run=reports.new_run(job,load_rules())
             self.assertEqual(run['period'],reports.period(name,instant))
 
@@ -182,7 +183,9 @@ class DataTests(unittest.TestCase):
             return {'AAPL':history if frame=='weekly' else daily if frame=='daily' else today}
         with patch('stock_report_data.fetch_batch',side_effect=fetched):
             result=fetch_preclose(['AAPL'],run)['AAPL']
-        self.assertEqual(result[-1],Candle(start,cutoff,10,16,9,15))
+        bar = result[-1]
+        self.assertEqual((bar.start, bar.end, bar.open, bar.high, bar.low, bar.close),
+                         (start, cutoff, 10, 16, 9, 15))
         self.assertEqual(result[:-1],history)
         daily.pop() # Missing Wednesday: cannot label this as evaluated/no-match.
         with patch('stock_report_data.fetch_batch',side_effect=fetched):

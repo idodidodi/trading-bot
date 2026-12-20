@@ -93,7 +93,11 @@ class DigestTests(PostgresTestCase):
         self.assertIn('Monthly',body)
         self.assertIn('Weekly',body)
         self.assertEqual(body.count('Custom Stocks'),2)
-        self.assertEqual(len(self.email.call_args.args[-2]),7)
+        self.assertEqual(len(self.email.call_args.args[-2]),9)
+        for group in ('sp500', 'custom-stocks'):
+            prefix = f'{group}-weekly-2026-11-01-pin-bars-bullish'
+            self.assertIn(prefix + '.html?', body)
+            self.assertIn(prefix + '.txt', dict(self.email.call_args.args[-2]))
 
     def test_preclose_both_frames(self):
         self.now=ny('2026-07-31T14:00:00')

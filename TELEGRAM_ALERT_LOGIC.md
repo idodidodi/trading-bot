@@ -1,5 +1,15 @@
 # Telegram alert logic — canonical reference
 
+## Sunday weekly reports — last reviewed 2026-12-20
+
+Local change pending deployment. Production on December 20 omitted standalone
+Pin Bars from both closed weekly reports. In `stock_reports.schedules`, Sunday
+08:00 Asia/Jerusalem now includes standard Pin Bars for the completed week.
+`custom_stock_reports.jobs` inherits that selection. `report_digest.render`
+lists the results separately from RSI + PB. Friday or holiday-adjusted
+pre-close previews remain provisional. Existing saved runs retain their
+strategy snapshots and are not resent.
+
 ## Informational signal volume — last reviewed 2026-12-15
 
 Local implementation pending publication. Apply `cloud/signal-volume.sql` after
@@ -229,6 +239,7 @@ does not establish candle availability or sufficient history for all timeframes.
 - Daily RSI and standard Pin Bars: 20 minutes after each US trading-session close.
 - Weekly/monthly RSI: Sunday 08:00 / first calendar day 08:00 Asia/Jerusalem, using
   the preceding completed week/month.
+- Weekly standard Pin Bars also use the completed week on Sunday at 08:00 Asia/Jerusalem.
 - Weekly/monthly standard Pin Bars: two hours before the last trading-session close
   of the week/month, with the existing frozen provisional snapshot and labeling.
 
@@ -291,8 +302,8 @@ Sources: `stock_reports.schedules/period/new_run/evaluate/process/artifacts/elig
   now matches the already-deployed routing verified in production on 2026-11-30; no group migration is needed.
 - **Weekly/monthly standalone Pin Bars and BB Pin Bars:** existing matching PDFs move
   to two hours before close on the last trading session of the week/month. Both bullish
-  and bearish directions remain separate. The later Sunday/first-of-month run no longer
-  includes these strategies. No additional after-close copy is created.
+  and bearish directions remain separate. Sunday also evaluates standard Pin Bars on the completed week.
+  BB Pin Bars remain pre-close only. The S&P monthly close excludes both.
 - **Weekly/monthly RSI divergence and RSI + PB:** retain Sunday 08:00 / first calendar
   day 08:00 Asia/Jerusalem, respectively, for the preceding completed week/month.
   RSI uses the existing `scanner.detect(..., provisional=True)` pivot-close stage:
