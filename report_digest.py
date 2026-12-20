@@ -248,11 +248,17 @@ def wake(store, stop):
     if not hasattr(store,'report_event'):
         event = store.report_event = threading.Event()
         def loop():
+            from daily_market_report import DailyReport
+            daily = DailyReport()
             while stop is None or not stop.is_set():
                 event.wait(5)
                 event.clear()
                 if stop is not None and stop.is_set():
                     return
+                try:
+                    daily.poll(store, time.time())
+                except Exception as exc:
+                    store.log('Daily market report unavailable', type(exc).__name__)
                 try:
                     flush(store,time.time())
                 except Exception as exc:

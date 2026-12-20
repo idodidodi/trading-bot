@@ -1,5 +1,38 @@
 # Telegram alert logic — canonical reference
 
+## Daily forex and crypto Telegram report — last reviewed 2026-12-20
+
+Local change pending deployment. On December 20 production had five enabled
+forex pairs and five enabled crypto symbols, all with daily scans. The existing
+periodic reports worker (report_digest.wake) polls daily_market_report.DailyReport
+every five seconds when idle. The first poll at or after 00:10 UTC sends one
+summary to TELEGRAM_STOCK_REPORT_CHAT_ID. The retry window ends at 01:00 UTC.
+Failures or disabled delivery defer the next attempt by 90 seconds. A busy
+worker may delay the first attempt. No email, PDF, live signal or order is created.
+
+daily_market_report.targets selects enabled managed forex and crypto assets,
+using managed_assets.for_timeframe for the daily feed. Crypto runs every day.
+Forex requires market_calendar.forex_market_open at UTC midnight (Monday through
+Friday), excluding January 1 and December 25. When no forex pair has usable
+fresh data, the forex section is omitted, including on other full closures.
+A complete forex data outage also omits that section. Partial coverage lists
+unavailable symbols. The summary reports crypto data outages explicitly.
+
+summary reads up to 300 cached daily candles per asset, ending exactly at the
+current UTC midnight. All three history minimums must be met. It reports
+regular RSI divergence at pivot close (scanner.detect with provisional=True)
+plus standalone EMA Pin Bars (pin_bars.detect) and a separate RSI + PB section.
+rsi_pb.detect uses the configured daily asset and the next eligible candle after
+the divergence. The combined section uses the detector’s signal direction.
+Each strategy counts a symbol once per direction at that close, independently
+of live strategy subscriptions. Missing daily cache data is never carried forward.
+
+The periodic digest and stock reports settings, worker ownership, effects gate
+and dry-run check apply. report_channels.telegram and telegram_delivery.deliver
+use the existing destination sound cap, delivery ledger and a distinct
+report-digest:daily-markets-<UTC midnight epoch seconds> event per destination.
+Ambiguous provider timeouts retain the existing at-least-once delivery behavior.
+
 ## Periodic HTML reports and market data — last reviewed 2026-12-15
 
 The dedicated Pages gateway and PDF digest were activated at 6c5d645.
