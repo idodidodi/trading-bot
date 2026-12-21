@@ -1,0 +1,94 @@
+--- a/kraken_futures.py
++++ b/kraken_futures.py
+@@ -1,4 +1,5 @@
+ """Kraken multi-collateral perpetual trade candles, separate from spot history."""
++import companion_scans
+ import signal_volume
+
+ from datetime import datetime, timezone
+@@ -8,7 +9,7 @@
+ import urllib.error
+ import urllib.request
+
+-SYMBOLS = ('PF_NEARUSD', 'PF_STRKUSD')
++SYMBOLS = ('PF_NEARUSD', 'PF_STRKUSD') + companion_scans.SYMBOLS
+ RESOLUTIONS = {'1m':'1m','5m':'5m','15m':'15m','30m':'30m','1h':'1h',
+                '4h':'4h','daily':'1d','weekly':'1w','monthly':'1d'}
+ MINUTES = {'1m':1,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'daily':1440,'weekly':10080}
+--- a/candle_strategy.py
++++ b/candle_strategy.py
+@@ -1,4 +1,5 @@
+ """Shared persistence for independently versioned closed-candle strategies."""
++import companion_scans
+ import signal_volume
+
+ from postgres_store import RETRYABLE, DatabaseError
+@@ -64,7 +65,7 @@
+                                    origin='catchup' if catchup else 'observed')
+                 from signal_service import publish
+                 publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
+-            if inserted and not catchup:
++            if inserted and not catchup and not companion_scans.log_only(asset):
+                 if engine.STRATEGY == 'pin-bars':
+                     from alert_followups import register
+                     register(db, 'pin-bars', signal, asset, 'notification:pin-bars:' + key)
+--- a/platform_app.py
++++ b/platform_app.py
+@@ -1,4 +1,5 @@
+ """Local independent market scanner and Telegram platform; Python 3.10+."""
++import companion_scans
+ import signal_volume
+
+ import hashlib
+@@ -85,7 +86,8 @@
+
+     def insert(self, payload, delivery_status='pending',catchup_id=None, followup_asset=None, volume_info=None):
+         # Structural confirmations remain findings, without a second Telegram alert.
+-        if delivery_status == 'pending' and payload.get('signal_status') != 'provisional':
++        private_scan = companion_scans.log_only(followup_asset or {}) or payload.get('symbol') in companion_scans.SOURCES
++        if delivery_status == 'pending' and (private_scan or payload.get('signal_status') != 'provisional'):
+             delivery_status = 'cancelled'
+         identity = [payload[k] for k in ('symbol', 'timeframe', 'direction', 'pivot1', 'pivot2')]
+         if payload.get('divergence_type') == 'hidden': identity.append('hidden')
+@@ -107,7 +109,7 @@
+                 signal_volume.save(db, 'signals', key, payload,
+                                    volume_info or signal_volume.snapshot(payload, []),
+                                    origin='catchup' if catchup_id or delivery_status == 'summarized' else 'observed')
+-            if inserted:
++            if inserted and not private_scan:
+                 from telegram_routing import remember
+                 remember(db, signal_alert_event(payload), payload.get('market'), 'rsi')
+                 if delivery_status == 'pending' and not catchup_id and followup_asset is not None:
+--- a/rsi_pb.py
++++ b/rsi_pb.py
+@@ -1,4 +1,5 @@
+ """RSI candle-close divergence followed by a same- or opposite-direction next-candle pinbar."""
++import companion_scans
+ import signal_volume
+
+ from dataclasses import asdict
+@@ -95,7 +96,7 @@
+                                        origin='catchup' if catchup else 'observed')
+                     from signal_service import publish
+                     publish(db, STRATEGY, signal, origin='replay' if catchup else 'live')
+-                if inserted and not catchup:
++                if inserted and not catchup and not companion_scans.log_only(asset):
+                     remember(db,'notification:rsi-pb:'+key,asset.get('market') or 'unknown',STRATEGY)
+                     db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING',('rsi-pb:'+key,message(signal)))
+             db.execute('DELETE FROM rsi_pb_pending WHERE id=%s',(key,))
+--- a/daily_market_report.py
++++ b/daily_market_report.py
+@@ -1,4 +1,5 @@
+ """Daily UTC Telegram summary using only the scanner's completed candles."""
++import companion_scans
+ from datetime import datetime, timezone
+ from html import escape
+ import json
+@@ -21,5 +22,7 @@
+         if market == 'forex' and not fx_open:
+             continue
+         feed = for_timeframe(asset, 'daily')
++        if companion_scans.log_only(feed):
++            continue
+         key = f"{feed['provider']}:{feed.get('exchange') or 'configured'}:{feed.get('symbol') or feed['id']}"
+         yield market, asset['id'], key, feed

@@ -1,5 +1,27 @@
 # Telegram alert logic — canonical reference
 
+## Kraken perpetuals in Companion — last reviewed 2026-12-21
+
+Prepared for the existing Linux worker, pending production verification.
+The version-checked Linux patches in `scripts/kraken-companion/` apply to
+the deployed modules identified by `before.sha256`. The standalone build
+does not apply those patches. `companion_scans.enroll` adds PF_…USD contracts
+for ADA, BCH, DOT, ETH, ICP, ONDO, SUI, TAO, TIA, TRUMP, WLFI and XAUT,
+leaving spot, VeloTrade, STRK and NEAR entries unchanged. Kraken trade
+candles use 1h, 4h, daily and weekly. RSI, Pin Bars, BB Pin Bars, Trend
+Pin Bars and RSI + PB use all four frames. SMA crosses use daily only.
+The existing closed-bar, minimum-history, baseline and catch-up rules apply.
+
+For these exact Kraken sources `platform_app.Store.insert` cancels pending
+RSI delivery and skips routing and follow-up registration. `candle_strategy.scan`
+and `rsi_pb.scan` persist and publish findings without creating notifications
+or watches. This excludes shared, portfolio, subscription and personal copies.
+`daily_market_report.targets` excludes these feeds from the Telegram digest.
+`signal_service.publish` remains active. Companion's `signal-log.cjs` reads
+the latest lifecycle state of each live finding from the last 30 days for
+enabled companion_log_only assets. Scanner observations have no demo attempt
+ID. Separate direct demo events and their rules are unchanged.
+
 ## NEAR/USD minimum scan interval — last reviewed 2026-12-19
 
 In local source, `scanner.scan_once` skips NEARUSD (including NEAR/USD)

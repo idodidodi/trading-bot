@@ -1,0 +1,62 @@
+--- a/signal-log.cjs
++++ b/signal-log.cjs
+@@ -6,9 +6,21 @@
+  start=int(db.execute("select extract(epoch from now()-interval '30 days')*1000").fetchone()[0])
+  routes=db.execute("""select r.symbol,r.since_ms,r.pb_since_ms,s.cursor_ms
+  from main_demo_routes r left join main_demo_state s using(symbol,since_ms) where r.enabled""").fetchall()
+- assets=db.execute("""select a->>'symbol',a->'scan_strategies',revision=applied_revision
++ assets=db.execute("""select a->>'symbol',a->'scan_strategies',revision=applied_revision,a->>'companion_log_only'='true'
+  from managed_config,jsonb_array_elements(payload::jsonb->'assets') a
+  where a->>'provider'='kraken' and a->>'enabled'='true'""").fetchall()
++ sources=['kraken:Kraken:'+s for s,_,_,private in assets if private]
++ regular=db.execute("""with latest as (
++   select distinct on(signal_id) payload from signal_events
++   where published_at >= %s and payload->>'origin'='live'
++     and payload#>>'{instrument,source}'=any(%s::text[])
++     and (payload->>'occurred_at')::bigint >= %s
++   order by signal_id,cursor desc
++ )
++ select split_part(payload#>>'{instrument,source}',':',3),
++        (payload->>'occurred_at')::bigint,payload->>'direction',payload->>'strategy',
++        payload->>'timeframe',payload->>'kind',payload#>>'{evidence,signal_status}'
++ from latest order by 2 desc""",(start,sources,start)).fetchall() if sources else []
+  groups=db.execute('select kind,chat from alert_followup_routes where enabled').fetchall()
+  direct=db.execute("""select symbol,close_ms,direction,kind,parents from main_demo_events where close_ms>=%s
+  union all select symbol,close_ms,direction,strategy,parents from main_demo_pb_events where close_ms>=%s""",(start,start)).fetchall()
+@@ -17,7 +29,7 @@
+  from alert_followup_tracks where cursor_at>=%s and payload->'asset'->>'provider'='kraken'""",(start,)).fetchall()
+  volume=db.execute("""select id,(payload->>'checkpoint')::bigint*1000,status from strk_volume_signals
+  where created_at>=now()-interval '30 days'""").fetchall()
+- print(json.dumps(dict(routes=routes,assets=assets,groups=groups,direct=direct,tracks=tracks,volume=volume)))
++ print(json.dumps(dict(regular=regular,routes=routes,assets=assets,groups=groups,direct=direct,tracks=tracks,volume=volume)))
+ `;
+ async function read(){
+  const cmd="/home/ido/apps/trading-bot-postgres/.venv/bin/python -B -c '"+script.replace(/'/g,"'\\''")+"'";
+@@ -38,8 +50,14 @@
+   if(flags.pin.includes(asset))subscribe(asset,'Pin bar follow-up',scan);
+   if(pb>=since&&flags.pb)subscribe(asset,'RSI + PB',scan);
+  }
+- for(const [asset,kinds] of raw.assets)
+-  for(const kind of kinds||[])if(active(kind))subscribe(asset,label(kind)+' follow-up · group');
++ const names={'rsi':'RSI','pin-bars':'Pin Bars','rsi-pb':'RSI + PB','ma-cross':'SMA Cross',
++              'bb-pin-bars':'BB Pin Bars','trend-pin-bars':'Trend Pin Bars'};
++ for(const [asset,kinds,,privateScan] of raw.assets){
++  for(const kind of kinds||[]){
++   if(privateScan)subscribe(asset,(names[kind]||kind)+' · scanner');
++   else if(active(kind))subscribe(asset,label(kind)+' follow-up · group');
++  }
++ }
+  if(flags.volume)subscribe('PF_STRKUSD','STRK volume');
+  function add(asset,time,direction,strategy,frame,type,source,id,detail='',parentFrame=''){
+   const a=id&&(data.demoTrading?.attempts?.[id]||data.strkDemo?.attempts?.[id]);
+@@ -47,6 +65,10 @@
+   const item=assets.get(asset);
+   if(item&&time>(item.last||0))Object.assign(item,{last:time,strategy});
+   rows.push({parentFrame,asset,time,direction,strategy,frame,type,source,status,detail:[detail,a?.error].filter(Boolean).join(' · ')});
++ }
++ for(const [asset,time,dir,kind,frame,state,phase] of raw.regular||[]){
++  const detail=state==='invalidated'?'Invalidated':state==='updated'?'Confirmed':phase||'Detected';
++  add(asset,time,dir,names[kind]||kind,frame,'Observation','Scanner',null,detail);
+  }
+  for(const [asset,time,dir,kind,parents] of raw.direct){
+   const pb=kind==='rsi-pb';
