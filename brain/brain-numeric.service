@@ -1,0 +1,21 @@
+[Unit]
+Description=Signal Brain numeric shadow only
+After=postgresql.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/brain-numeric
+EnvironmentFile=/etc/trading-bot/brain-numeric.env
+ExecStart=/opt/brain-numeric/.venv/bin/python -B -m brain.numeric run
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
