@@ -16,19 +16,32 @@ class Policy:
     pin_then_rsi: int = 0
     rsi_then_pin: int = 0
     opposing_stage: int = 0
+    aligned_stage: int = 0
 
     def __post_init__(self):
         if any(type(n) is not int or n < 0 for n in
-               (self.pin_then_rsi, self.rsi_then_pin, self.opposing_stage)):
+               (self.pin_then_rsi, self.rsi_then_pin, self.opposing_stage, self.aligned_stage)):
             raise ValueError('Expected nonnegative integer magnitudes')
         if self.window_ms is None:
-            if self.pin_then_rsi or self.rsi_then_pin or self.opposing_stage:
+            if self.pin_then_rsi or self.rsi_then_pin or self.opposing_stage or self.aligned_stage:
                 raise ValueError('Standalone status requires an explicit pairing window')
         elif type(self.window_ms) is not int or self.window_ms <= 0:
             raise ValueError('Invalid window')
 
 
-APPROVED_POLICY = Policy(window_ms=3_600_000, pin_then_rsi=1, rsi_then_pin=1, opposing_stage=1)
+CANDIDATE_POLICY = Policy(window_ms=3_600_000, pin_then_rsi=1, rsi_then_pin=1, opposing_stage=1, aligned_stage=1)
+
+
+RULE_VERSION = 'numeric-wyckoff-window-v2'
+
+
+def apply_stage(before, side, stage, policy):
+    aligned = {'Markup': 'bullish', 'Markdown': 'bearish'}.get(stage)
+    if not 4 <= before <= 6 or not aligned:
+        return before, 'baseline'
+    if side == aligned:
+        return min(10, before + policy.aligned_stage), 'aligned Wyckoff stage'
+    return max(1, before - policy.opposing_stage), 'opposing Wyckoff stage'
 
 
 def rate(strategy, side, parent, stage, policy):
@@ -37,9 +50,8 @@ def rate(strategy, side, parent, stage, policy):
     if parent is not None:
         boost = policy.pin_then_rsi if strategy == 'rsi' else policy.rsi_then_pin
         return min(10, 5 + boost), 'pin-bars -> rsi' if strategy == 'rsi' else 'rsi -> pin-bars'
-    if (strategy == 'pin-bars' and policy.opposing_stage and
-            (side, stage) in {('bullish', 'Markdown'), ('bearish', 'Markup')}):
-        return max(1, 5 - policy.opposing_stage), 'opposing Wyckoff stage'
+    if strategy == 'pin-bars':
+        return apply_stage(5, side, stage, policy)
     return 5, 'baseline'
 
 
@@ -115,10 +127,10 @@ def apply(db, cursor, event, policy):
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         ON CONFLICT (signal_id) DO NOTHING
         """, (sid, cursor, feed, side, strategy, event['timeframe'], at, score, parent,
-              status, Jsonb(snapshot) if snapshot else None, reason, Jsonb(asdict(policy))))
+              status, Jsonb(snapshot) if snapshot else None, reason, Jsonb(dict(asdict(policy),version=RULE_VERSION))))
 
 
-def batch(db, policy=APPROVED_POLICY):
+def batch(db, policy=CANDIDATE_POLICY):
     with db.transaction():
         high, = db.execute('SELECT value FROM bot_runtime.signal_stream_clock WHERE id=1').fetchone()
         checkpoint = db.execute('SELECT last_cursor FROM brain_numeric.checkpoint').fetchone()

@@ -1,10 +1,12 @@
 # Isolated numeric scoring
 
-The approved December 21 policy starts new live standard Pin Bars and RSI
-divergences at 5/10. A same-direction match on the same feed in either order
-adds one point to the later signal (6/10). A standalone bullish Pin Bar in
-estimated Markdown or bearish Pin Bar in estimated Markup loses one point
-(4/10). No extra penalties or stacking. No conversion of old ratings. No thresholds or writes
+The active policy for this release is numeric-wyckoff-window-v2.
+New live standard Pin Bars and RSI divergences start at 5/10. A same-feed,
+same-direction match in either order adds one point to the later signal.
+Only a standalone standard Pin Bar at 4–6 inclusive before Wyckoff adjusts.
+Bullish Markup or bearish Markdown adds one. Bullish Markdown or bearish
+Markup subtracts one. All other stages and pre-scores stay unchanged.
+No extra penalties or stacking. No conversion of old ratings. No thresholds or writes
 to the original signal, account, notification, trade or feedback systems.
 Neither the legacy Brain nor its dashboard is required or updated.
 

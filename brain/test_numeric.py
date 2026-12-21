@@ -11,7 +11,7 @@ import unittest
 
 import psycopg
 
-from brain.numeric import APPROVED_POLICY, Policy, batch, rate
+from brain.numeric import CANDIDATE_POLICY, Policy, batch, rate, apply_stage, RULE_VERSION
 from signal_service import publish
 
 
@@ -24,9 +24,20 @@ class NumericTest(unittest.TestCase):
         extreme = Policy(1, 8, 7, 9)
         self.assertEqual(rate('rsi', 'bullish', 'pin', None, extreme)[0], 10)
         self.assertEqual(rate('pin-bars', 'bearish', None, 'Markup', extreme)[0], 1)
-        self.assertEqual(rate('pin-bars', 'bullish', 'rsi', 'Markdown', APPROVED_POLICY)[0], 6)
+        self.assertEqual(rate('pin-bars', 'bullish', 'rsi', 'Markdown', CANDIDATE_POLICY)[0], 6)
         with self.assertRaises(ValueError):
             Policy(opposing_stage=1)
+
+    def test_stage_window(self):
+        for before in range(1,11):
+            for side in ('bullish','bearish'):
+                for stage in ('Markup','Markdown','Unclear','Accumulation','Distribution',None,'Unknown'):
+                    delta = 0
+                    if 4 <= before <= 6 and stage in ('Markup','Markdown'):
+                        delta = 1 if (stage=='Markup') == (side=='bullish') else -1
+                    self.assertEqual(apply_stage(before,side,stage,CANDIDATE_POLICY)[0],before+delta)
+                    self.assertEqual(rate('rsi',side,None,stage,CANDIDATE_POLICY)[0],5)
+                    self.assertEqual(rate('pin-bars',side,'parent',stage,CANDIDATE_POLICY)[0],6)
 
     def test_service(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as root:
@@ -100,7 +111,7 @@ class NumericTest(unittest.TestCase):
                 time.sleep(.05)
             cards = [json.loads(line) for line in subprocess.check_output(
                 command+['recent'], env=env, text=True).splitlines()]
-            self.assertEqual([(c['cursor'],c['score']) for c in cards], [(6,5),(3,6),(2,4)])
+            self.assertEqual([(c['cursor'],c['score']) for c in cards], [(6,6),(3,6),(2,4)])
             self.assertEqual(cards[2]['stage'], 'Markdown')
             self.assertIsNone(cards[2]['parent_id'])
             self.assertEqual(cards[2]['reason'], 'opposing Wyckoff stage')
@@ -108,7 +119,8 @@ class NumericTest(unittest.TestCase):
             self.assertEqual(cards[1]['reason'], 'pin-bars -> rsi')
             for card in cards:
                 self.assertEqual(card['policy'], dict(window_ms=HOUR, pin_then_rsi=1,
-                                                      rsi_then_pin=1, opposing_stage=1))
+                                                      rsi_then_pin=1, opposing_stage=1,
+                                                      aligned_stage=1,version=RULE_VERSION))
             print('Standalone and confluence', cards[2], cards[1])
             print('New event while running', cards[0])
         finally:
@@ -141,7 +153,7 @@ class NumericTest(unittest.TestCase):
             batch(reader)
             results = db.execute("""SELECT score,stage_status FROM brain_numeric.decisions
                 WHERE event_cursor>6 ORDER BY event_cursor""").fetchall()
-            self.assertEqual([r[0] for r in results], [4,4,5,5,6,5,6,5,5,5,5,5,4])
+            self.assertEqual([r[0] for r in results], [4,4,5,5,6,5,6,5,5,5,5,6,4])
             self.assertEqual([results[2][1],results[3][1]], ['missing','saved'])
             self.assertEqual(batch(reader), 0)
             self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (16,))
