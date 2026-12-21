@@ -289,24 +289,34 @@ class TelegramDestinationError(RuntimeError):
     """Telegram definitively rejected the destination; safe to use General."""
 
 
-def send_telegram(token, chat_id, text, silent=False, source_identity=None, dismissal_user_id=None, dismissal_actions=None, photo=None):
+def send_telegram(token, chat_id, text, silent=False, source_identity=None, dismissal_user_id=None, dismissal_actions=None, photo=None, rating_id=None):
     from telegram_delivery import footer
     from telegram_formatting import presentation
     text = footer(text, source_identity)
     text, entities = presentation(text)
+    rating_key = None
+    if rating_id and source_identity and '_receipt' in source_identity:
+        import brain_cards
+        text, rating_key, shown, rule_version = brain_cards.prepare(Store(), token, chat_id, dismissal_user_id,
+            rating_id, source_identity['_receipt'], text, 1024 if photo is not None else 4096)
+        source_identity.update(brain_score=shown, brain_signal_id=rating_id, brain_rule_version=rule_version)
     from telegram_checklist import enabled, prepare, keyboard, bind
-    checklist_key = prepare(Store(), token, text, entities, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
+    checklist_key = prepare(Store(), token, text, entities, rating_key=rating_key, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
     dismissal = None
     if dismissal_user_id is not None:
         from telegram_personal import prepare_message
         dismissal = prepare_message(Store(), token, chat_id, text, entities, dismissal_user_id, **({"caption": True} if photo is not None else {}))
-        if dismissal_actions:dismissal.extra_keyboard=dismissal_actions
+        if dismissal_actions:dismissal.extra_keyboard=list(dismissal_actions)
+        if rating_key:
+            dismissal.extra_keyboard.extend(brain_cards.buttons(rating_key))
     payload = {'chat_id': chat_id, 'text': text, 'entities': entities,
                'disable_notification': silent}
     if checklist_key:
         payload['reply_markup'] = keyboard(checklist_key)
     if dismissal:
         payload['reply_markup'] = dismissal.keyboard()
+    if rating_key and not dismissal:
+        payload.setdefault('reply_markup', {'inline_keyboard': []})['inline_keyboard'].extend(brain_cards.buttons(rating_key))
     if photo is not None:
         from pinbar_chart import photo_request
         req = photo_request(token, payload, photo)

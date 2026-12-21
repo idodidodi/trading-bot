@@ -1,0 +1,16 @@
+[Unit]
+Description=Private daily Signal Brain feedback review
+After=postgresql.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=/etc/trading-bot/brain-daily.env
+WorkingDirectory=/opt/brain-daily
+ExecStart=/opt/brain-daily/.venv/bin/python -B brain_daily.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+IPAddressDeny=any
+IPAddressAllow=localhost

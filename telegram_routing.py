@@ -110,6 +110,8 @@ def signal_timeframe(store, payload=None, notification_key=None):
 
 
 def deliver_routed(store, token, general, text, event, send, silent=False, payload=None, notification_key=None):
+    from brain_cards import sender
+    send = sender(store, send, event, payload, notification_key)
     from telegram_asset_subscriptions import deliver_subscriptions
     if (notification_key or '').startswith('trend-pin-bars:'):
         with store.connect() as db:

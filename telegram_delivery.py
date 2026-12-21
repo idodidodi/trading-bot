@@ -60,7 +60,11 @@ def deliver(store, token, chat, text, event_id, send, silent=False):
             silent = slot is None
     try:
         assert_worker(store)
+        from brain_cards import enabled as cards_enabled
+        if cards_enabled():
+            identity['_receipt'] = (key, owner)
         message_id = send(token,chat,text,silent=silent,source_identity=identity)
+        identity.pop('_receipt', None)
         # Do not send again when this COMMIT reply is lost: next cycle reads outcome.
         with store.connect() as db:
             updated = db.execute("UPDATE telegram_delivery SET accepted=1,message_id=%s,outcome='sent',locked_until=0 WHERE id=%s AND owner=%s RETURNING id", (message_id,key,owner)).fetchone()

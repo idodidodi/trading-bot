@@ -1,0 +1,7 @@
+[Unit]
+Description=Review the previous Israel calendar day
+[Timer]
+OnCalendar=*-*-* 07:00:00 Asia/Jerusalem
+Persistent=true
+[Install]
+WantedBy=timers.target

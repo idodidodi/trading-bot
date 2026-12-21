@@ -1,5 +1,47 @@
 # Telegram alert logic — canonical reference
 
+## Numeric score cards and private votes — last reviewed 2026-12-21
+
+Local candidate only. Neither switch is enabled by default. No production
+activation or live bot test has occurred. The scanner, order services and
+routing rules do not consume votes or scores.
+
+* With BRAIN_SIGNAL_CARDS=1, telegram_routing.deliver_routed wraps the existing
+  sender for standard pin-bars notifications and RSI divergence alerts.
+  brain_cards.sender resolves the Signal Service identity from the saved
+  payload. Group, fallback, subscription, portfolio and personal copies retain
+  their existing gating, destination, delivery key, sound and retry handling.
+  Other event types keep their original presentation.
+* telegram_delivery.deliver carries the reservation and attempt to
+  platform_app.send_telegram. brain_cards.prepare reads the committed
+  decision through cloud/brain-cards.sql, appending the numeric score or
+  Unscored to text and photo captions. A missing decision, including a race
+  with the scorer, is never assigned 5. The delivered activity row captures
+  the signal, score and rule version. No retrospective edit, backfill, extra
+  send or wait for a pending decision. If the original text leaves insufficient
+  space for the added line, keep it intact without feedback controls. If
+  identity resolution fails, preserve the original send.
+* BRAIN_CARD_FEEDBACK=1 additionally enables inline Good and Bad callbacks
+  alongside existing controls. The existing telegram_checklist._worker is
+  the only reader, including with feedback alone. Done/Undo restore the
+  original score and markup via telegram_checklist.handle or
+  telegram_personal.bind_message and telegram_dismissal.DismissibleMessage.
+  A vote acknowledges the clicking user privately, without editing a card.
+* brain_cards.record checks bot, authorized profile, chat, personal recipient,
+  opaque card key and delivery attempt. An early click has no effect until
+  telegram_delivery records the exact accepted message. Unconfirmed attempts
+  cannot bind to retries. Retain delivery receipts with feedback history.
+  Duplicate callback IDs are ignored. brain_cards.vote_changes retains
+  meaningful changes and current_votes selects the latest per bot, actor and
+  logical signal across copies. No emoji reaction handling or score weighting.
+* brain_daily.py and scripts/brain-daily.timer prepare the previous Israel
+  calendar day's private per-profile brain_cards.daily report at 07:00 Israel.
+  Last changed vote per signal counts. Subjective Good at 1–4 or Bad at 6–10
+  yields review candidates only. Agreement, neutral 5, absent scores and no
+  votes are distinct. These bands never gate trades. No group messages or
+  automatic learning. Any rule change needs explicit approval, a new version
+  and prospective application.
+
 ## Kraken perpetuals in Companion — last reviewed 2026-12-21
 
 Prepared for the existing Linux worker, pending production verification.

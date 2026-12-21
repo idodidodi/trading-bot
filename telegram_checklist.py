@@ -57,11 +57,14 @@ def bot_key(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def prepare(store, token, text, entities, caption=False):
+def prepare(store, token, text, entities, caption=False, rating_key=None):
     key = uuid.uuid4().hex
+    original = {'caption': text, 'caption_entities': entities} if caption else dict(text=text, entities=entities)
+    if rating_key:
+        original['_rating_key'] = rating_key
     with store.connect() as db:
         db.execute('INSERT INTO telegram_checklist(id,bot,original) VALUES(%s,%s,%s)',
-                   (key, bot_key(token), json.dumps({'caption': text, 'caption_entities': entities} if caption else dict(text=text, entities=entities))))
+                   (key, bot_key(token), json.dumps(original)))
     return key
 
 
@@ -88,13 +91,19 @@ def handle(store, token, query):
             return
         done = action == 'done'
         original = json.loads(row[0])
+        rating_key = original.pop('_rating_key', None)
+        markup = keyboard(key, done)
+        if rating_key and not done:
+            from brain_cards import buttons, feedback
+            if feedback():
+                markup['inline_keyboard'].extend(buttons(rating_key))
         body = dict(text='✓ Completed', entities=[]) if done else original
         assert_worker(store)
         method = 'editMessageCaption' if 'caption' in original else 'editMessageText'
         if done and 'caption' in original:
             body = dict(caption='✓ Completed', caption_entities=[])
         api(token, method, dict(chat_id=chat, message_id=message_id,
-            **body, reply_markup=keyboard(key, done)))
+            **body, reply_markup=markup))
         db.execute('UPDATE telegram_checklist SET done=%s WHERE id=%s', (done, key))
     api(token, 'answerCallbackQuery', dict(callback_query_id=query['id'], text='Completed' if done else 'Restored'))
 
@@ -120,7 +129,8 @@ def _worker(store, token, dry_run, stop):
     from local_settings import delivery_dry_run
     from postgres_store import assert_worker
     from telegram_personal import recipients, next_deadline, process
-    if not token or (not enabled() and not group_dismissal_enabled() and not recipients(store)):
+    import brain_cards
+    if not token or (not brain_cards.feedback() and not enabled() and not group_dismissal_enabled() and not recipients(store)):
         return
     bot = bot_key(token)
     # Reuse WorkerGuard; no additional database connection is needed.
@@ -144,7 +154,10 @@ def _worker(store, token, dry_run, stop):
         for update in updates:
             query = update.get('callback_query')
             if query:
-                if query.get('data', '').startswith(('chase:enter:','chase:exit:','chase:start:','chase:lookback:')):
+                if query.get('data', '').startswith('br:'):
+                    if brain_cards.feedback():
+                        brain_cards.callback(store, token, query, api)
+                elif query.get('data', '').startswith(('chase:enter:','chase:exit:','chase:start:','chase:lookback:')):
                     from chasing_runtime import enabled as chasing_enabled, callback
                     if chasing_enabled():callback(store,token,query)
                 elif query.get('data', '').startswith('dismiss:'):
