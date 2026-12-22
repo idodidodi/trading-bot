@@ -4,11 +4,16 @@
 
 All three switches default off. Production on December 22 recorded scored and
 Unscored cards and ran the daily timer. No live test alert or vote was sent.
-The provisional score, late edit and recovery changes below are local only. Scores and feedback
-do not control signal qualification, routing or orders.
+The expanded strategy coverage below is a local candidate. Presentation and
+votes do not control signal qualification, alert routing or orders. The separate
+Companion candidate checks Brain decisions for new Bybit demo entries only.
 
 * With BRAIN_SIGNAL_CARDS=1, telegram_routing.deliver_routed wraps the existing
   sender for standard pin-bars notifications and RSI divergence alerts.
+  The local all-live candidate also resolves BB Pin Bars, Trend Pin Bars,
+  RSI-PB and MA cross from their own persisted strategy rows. These begin
+  at 5/10 without confluence or Wyckoff changes. Companion entry checks
+  use committed Brain decisions independently of delivery or votes.
   brain_cards.sender resolves the Signal Service identity from the saved
   payload. Group, fallback, subscription, portfolio and personal copies retain
   their existing gating, destination, delivery key, sound and retry handling.
@@ -24,9 +29,8 @@ do not control signal qualification, routing or orders.
   skips optional spacing if needed to fit 1024 UTF-16 units. brain_cards.decorate
   tries shorter labels before using the existing feedback buttons for the
   label at capacity. Preserve signal content and entities. If no button can
-  be persisted and no label fits, record undecorated. Record unsupported
-  for known BB, trend, RSI-PB and MA cross notifications, unknown for an
-  unresolved supported ID. Neither case adds a rating or feedback controls.
+  be persisted and no label fits, record undecorated. Record unknown for an
+  unresolved supported ID and omit feedback controls and rating.
   Unrelated messages have no inferred score status.
 * BRAIN_LATE_SCORES=1 requires both other switches. telegram_delivery.deliver
   queues only new provisional feedback cards with an accepted message ID.

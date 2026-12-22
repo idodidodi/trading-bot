@@ -66,6 +66,10 @@ class Cards(unittest.TestCase):
             CREATE TABLE brain_numeric.decisions(signal_id text PRIMARY KEY,score int,policy jsonb DEFAULT jsonb_build_object('version','test-v2'));
             SET search_path TO bot_runtime,public;
             CREATE TABLE pin_bar_signals(id text PRIMARY KEY,payload text);
+            CREATE TABLE bb_pin_bar_signals(LIKE pin_bar_signals);
+            CREATE TABLE trend_pin_bar_signals(LIKE pin_bar_signals);
+            CREATE TABLE rsi_pb_signals(LIKE pin_bar_signals);
+            CREATE TABLE ma_cross_signals(LIKE pin_bar_signals);
             CREATE TABLE telegram_checklist(id text PRIMARY KEY,bot text,original text,chat text,message_id bigint,done bool);
             CREATE TABLE telegram_checklist_offsets(bot text PRIMARY KEY,next_update bigint);
             CREATE TABLE telegram_personal_messages(id text PRIMARY KEY,bot text,state text);
@@ -213,6 +217,19 @@ class Cards(unittest.TestCase):
             self.check_late(db,store,token,query,sent,button,pin,click)
 
             self.check_scheduler(db,store,token,pin,sent,query,click,button)
+            for strategy,table in [('bb-pin-bars','bb_pin_bar'),('trend-pin-bars','trend_pin_bar'),
+                                   ('rsi-pb','rsi_pb'),('ma-cross','ma_cross')]:
+                saved=dict(pin,strategy=strategy)
+                db.execute(f'INSERT INTO {table}_signals VALUES(%s,%s)',('local',json.dumps(saved)))
+                identity=signal_event(strategy,saved)['signal_id']
+                db.execute('INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,5)',(identity,))
+                key=strategy+':local'
+                event='notification:'+key
+                send=brain_cards.sender(store,platform_app.send_telegram,event,None,key)
+                telegram_delivery.deliver(store,token,'-7',strategy,event,send)
+                self.assertIn('5/10',sent[-1]['text'])
+                self.assertNotIn('5/10 …',sent[-1]['text'])
+                self.assertIn('br:',str(sent[-1]))
 
     def check_scheduler(self,db,store,token,pin,sent,query,click,button):
         import brain_refresh
@@ -404,7 +421,7 @@ class Cards(unittest.TestCase):
                     self.assertEqual(edits[-1][0],'deleteMessage')
                     self.assertEqual(refresh(),'dismissed')
             self.assertEqual(len(sent),index+1)
-        for key,status in [('bb-pin-bars:x','unsupported'),('pin-bars:missing','unknown')]:
+        for key,status in [('bb-pin-bars:x','unknown'),('pin-bars:missing','unknown')]:
             event='notification:'+key
             send=brain_cards.sender(store,platform_app.send_telegram,event,None,key)
             telegram_delivery.deliver(store,token,'-7','unchanged',event,send)

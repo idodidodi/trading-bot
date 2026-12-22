@@ -24,18 +24,18 @@ def sender(store, send, event, payload, key):
     if not enabled():
         return send
     prefix = (key or '').partition(':')[0]
-    if prefix in ('bb-pin-bars', 'trend-pin-bars', 'rsi-pb', 'ma-cross'):
-        return partial(send, rating_status='unsupported')
+    tables = {'pin-bars':'pin_bar_signals', 'trend-pin-bars':'trend_pin_bar_signals',
+              'bb-pin-bars':'bb_pin_bar_signals', 'rsi-pb':'rsi_pb_signals', 'ma-cross':'ma_cross_signals'}
     unknown = partial(send, rating_status='unknown')
     try:
         from signal_contract import signal_event
-        if key and key.startswith('pin-bars:'):
+        if prefix in tables and ':' in key:
             with store.connect() as db:
-                row = db.execute('SELECT payload FROM pin_bar_signals WHERE id=%s',
+                row = db.execute(f'SELECT payload FROM {tables[prefix]} WHERE id=%s',
                                  (key.split(':', 1)[1],)).fetchone()
             if not row:
                 return unknown
-            payload, strategy = json.loads(row[0]), 'pin-bars'
+            payload, strategy = json.loads(row[0]), prefix
         elif not key and event.startswith('divergence:'):
             if not payload:
                 return unknown
