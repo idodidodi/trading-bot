@@ -32,7 +32,7 @@ class Policy:
 CANDIDATE_POLICY = Policy(window_ms=3_600_000, pin_then_rsi=1, rsi_then_pin=1, opposing_stage=1, aligned_stage=1)
 
 
-RULE_VERSION = 'numeric-all-live-v3'
+RULE_VERSION = 'numeric-wyckoff-priority-v4'
 
 
 def apply_stage(before, side, stage, policy):
@@ -49,11 +49,14 @@ def rate(strategy, side, parent, stage, policy):
         raise ValueError('Unsupported signal')
     if strategy not in ('rsi', 'pin-bars'):
         return 5, 'baseline'
+    if strategy == 'pin-bars':
+        adjusted = apply_stage(5, side, stage, policy)
+        # A clear opposing stage overrides RSI. Keep the parent for audit.
+        if adjusted[0] < 5 or parent is None:
+            return adjusted
     if parent is not None:
         boost = policy.pin_then_rsi if strategy == 'rsi' else policy.rsi_then_pin
         return min(10, 5 + boost), 'pin-bars -> rsi' if strategy == 'rsi' else 'rsi -> pin-bars'
-    if strategy == 'pin-bars':
-        return apply_stage(5, side, stage, policy)
     return 5, 'baseline'
 
 

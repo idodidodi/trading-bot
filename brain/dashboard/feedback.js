@@ -98,7 +98,7 @@ async function start() {
   const data = await request({action:'list'});
   review(byId('review'), data.review);
   for (const card of data.cards) setup(byId('cards'), card, request);
-  if (!data.cards.length) add(byId('cards'), 'p', 'No active Brain ratings yet.');
+  if (!data.cards.length) add(byId('cards'), 'p', 'No active scores yet.');
   byId('private').hidden = false;
 }
 start().catch(() => {byId('status').textContent = 'Review unavailable. Please reload to retry.';});

@@ -1,11 +1,13 @@
 # Isolated numeric scoring
 
-The active policy for this release is numeric-all-live-v3.
+The active policy for this release is numeric-wyckoff-priority-v4.
 Every new live detected signal starts at 5/10. Only for standard Pin Bars and RSI, a same-feed,
 same-direction match in either order adds one point to the later signal.
-Only a standalone standard Pin Bar at 4–6 inclusive before Wyckoff adjusts.
-Bullish Markup or bearish Markdown adds one. Bullish Markdown or bearish
-Markup subtracts one. All other stages and pre-scores stay unchanged.
+For a standard Pin Bar in the 4–6 stage window, bullish Markdown or
+bearish Markup overrides confluence and subtracts one from the base of five.
+The decision retains any matched RSI parent for audit. Bullish Markup or
+bearish Markdown adds one when no confluence bonus applies. Missing and
+unclear stages preserve the ordinary baseline or confluence score.
 No extra penalties or stacking. No conversion of old ratings. No thresholds or writes
 to the original signal, account, notification, trade or feedback systems.
 Neither the legacy Brain nor its dashboard is required or updated.
@@ -29,8 +31,12 @@ stages are distinguishable. No candle analysis or message parsing is used.
 The approved window is strictly positive and at most 3,600,000 ms
 between signal timestamps, including exactly one hour. Only an earlier, still valid, same-feed,
 same-side counterpart within the window can qualify. The nearest wins across
-timeframes. Only an unmatched standard pin can incur the opposing stage
-deduction. Scores saturate at 1 and 10. Each decision stores the applied settings and parent ID.
+timeframes. A standard pin can incur the opposing stage deduction even with an RSI parent. Scores saturate at 1 and 10. Each decision stores the applied settings and parent ID.
+
+## Upgrade from v3
+
+Preserve the checkpoint and existing decisions. Only new detections use v4.
+There is no schema migration.
 
 ## Upgrade from v2
 

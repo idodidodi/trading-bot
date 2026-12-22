@@ -26,7 +26,7 @@ class NumericTest(unittest.TestCase):
         extreme = Policy(1, 8, 7, 9)
         self.assertEqual(rate('rsi', 'bullish', 'pin', None, extreme)[0], 10)
         self.assertEqual(rate('pin-bars', 'bearish', None, 'Markup', extreme)[0], 1)
-        self.assertEqual(rate('pin-bars', 'bullish', 'rsi', 'Markdown', CANDIDATE_POLICY)[0], 6)
+        self.assertEqual(rate('pin-bars', 'bullish', 'rsi', 'Markdown', CANDIDATE_POLICY)[0], 4)
         with self.assertRaises(ValueError):
             Policy(opposing_stage=1)
 
@@ -39,7 +39,9 @@ class NumericTest(unittest.TestCase):
                         delta = 1 if (stage=='Markup') == (side=='bullish') else -1
                     self.assertEqual(apply_stage(before,side,stage,CANDIDATE_POLICY)[0],before+delta)
                     self.assertEqual(rate('rsi',side,None,stage,CANDIDATE_POLICY)[0],5)
-                    self.assertEqual(rate('pin-bars',side,'parent',stage,CANDIDATE_POLICY)[0],6)
+                    opposing=(side,stage) in (('bullish','Markdown'),('bearish','Markup'))
+                    self.assertEqual(rate('pin-bars',side,'parent',stage,CANDIDATE_POLICY)[0],4 if opposing else 6)
+                    self.assertEqual(rate('rsi',side,'parent',stage,CANDIDATE_POLICY)[0],6)
 
     def test_service(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as root:
@@ -77,17 +79,17 @@ class NumericTest(unittest.TestCase):
         env = dict(os.environ, BRAIN_NUMERIC_DATABASE_URL=role_dsn)
         command = [sys.executable, '-m', 'brain.numeric']
 
-        def send(feed, at, side='bullish', stage=None, strategy='pin-bars', **options):
+        def send(feed, at, side='bullish', stage=None, strategy='pin-bars', frame=None, **options):
             signal = dict(strategy=strategy, source=feed, symbol='NEARUSD', version='v1',
-                          timeframe='1h' if strategy=='pin-bars' else '15m', direction=side,
+                          timeframe=frame or ('1h' if strategy=='pin-bars' else '15m'), direction=side,
                           confirmed_at=at, close=2.2408)
             with db.transaction():
                 if strategy == 'pin-bars':
-                    signal['candle_at'] = at-HOUR
+                    signal['candle_at'] = at-(4 if frame=='4h' else 1)*HOUR
                     if stage:
                         signal['wyckoff'] = dict(stage=stage, estimated=True, as_of=at,
                                                   version='wyckoff-estimate-v1')
-                    identity = ['NEARUSD@'+feed+'@v1', '1h', side, at-HOUR]
+                    identity = ['NEARUSD@'+feed+'@v1', signal['timeframe'], side, signal['candle_at']]
                     key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
                     db.execute('INSERT INTO pin_bar_signals VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',
                                (key, at, json.dumps(signal)))
@@ -158,12 +160,27 @@ class NumericTest(unittest.TestCase):
             batch(reader)
             results = db.execute("""SELECT score,stage_status FROM brain_numeric.decisions
                 WHERE event_cursor>6 ORDER BY event_cursor""").fetchall()
-            self.assertEqual([r[0] for r in results], [4,4,5,5,6,5,6,5,5,5,5,6,4])
+            self.assertEqual([r[0] for r in results], [4,4,5,5,6,5,4,5,5,5,5,6,4])
             self.assertEqual([results[2][1],results[3][1]], ['missing','saved'])
             self.assertEqual(batch(reader), 0)
             self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (17,))
+            # Dec 22, 22:00 Israel. Bullish 4h pin follows bullish 1h RSI by exactly an hour.
+            at = 1797969600000
+            for feed,side,stage in [('kraken:Kraken:PF_NEARUSD','bullish','Markdown'),
+                                    ('mirror','bearish','Markup'),('aligned','bullish','Markup')]:
+                send(feed, at-HOUR, side, strategy='rsi', frame='1h')
+                send(feed, at, side, stage=stage, frame='4h')
+            batch(reader)
+            pairs = db.execute('''SELECT d.score,d.reason,d.wyckoff->>'stage',p.timeframe,d.timeframe,
+                                   d.occurred_at-p.occurred_at,d.policy->>'version'
+                FROM brain_numeric.decisions d JOIN brain_numeric.decisions p ON p.signal_id=d.parent_id
+                WHERE d.event_cursor>21 ORDER BY d.event_cursor''').fetchall()
+            self.assertEqual(pairs, [
+                (4,'opposing Wyckoff stage','Markdown','1h','4h',HOUR,RULE_VERSION),
+                (4,'opposing Wyckoff stage','Markup','1h','4h',HOUR,RULE_VERSION),
+                (6,'rsi -> pin-bars','Markup','1h','4h',HOUR,RULE_VERSION)])
             send('gap', NEAR)
-            db.execute('DELETE FROM signal_events WHERE cursor=22')
+            db.execute('DELETE FROM signal_events WHERE cursor=28')
             with self.assertRaisesRegex(ValueError, 'Gap'):
                 batch(reader)
-            self.assertEqual(db.execute('SELECT last_cursor FROM brain_numeric.checkpoint').fetchone(), (21,))
+            self.assertEqual(db.execute('SELECT last_cursor FROM brain_numeric.checkpoint').fetchone(), (27,))
