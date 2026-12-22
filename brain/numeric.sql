@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS brain_numeric.decisions (
     event_cursor bigint UNIQUE NOT NULL,
     feed text NOT NULL,
     direction text NOT NULL,
-    strategy text NOT NULL CHECK(strategy IN ('pin-bars','rsi')),
+    strategy text NOT NULL CHECK(length(strategy)>0),
     timeframe text NOT NULL,
     occurred_at bigint NOT NULL,
     score integer NOT NULL CHECK(score BETWEEN 1 AND 10),

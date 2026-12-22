@@ -21,6 +21,8 @@ NEAR = 1797861600000  # 2026-12-21 16:00 Israel
 
 class NumericTest(unittest.TestCase):
     def test_bounds(self):
+        for strategy in ('trend-pin-bars','bb-pin-bars','rsi-pb','ma-cross','momentum','chase-4h-5m'):
+            self.assertEqual(rate(strategy,'bullish','parent','Markdown',CANDIDATE_POLICY),(5,'baseline'))
         extreme = Policy(1, 8, 7, 9)
         self.assertEqual(rate('rsi', 'bullish', 'pin', None, extreme)[0], 10)
         self.assertEqual(rate('pin-bars', 'bearish', None, 'Markup', extreme)[0], 1)
@@ -60,6 +62,9 @@ class NumericTest(unittest.TestCase):
             CREATE TABLE pin_bar_signals(id text PRIMARY KEY,confirmed_at bigint,payload text)""")
         db.execute(Path('cloud/signal-service.sql').read_text())
         db.execute(Path('brain/numeric.sql').read_text())
+        db.execute("""ALTER TABLE brain_numeric.decisions DROP CONSTRAINT decisions_strategy_check,
+                   ADD CONSTRAINT decisions_strategy_check CHECK(strategy IN ('rsi','pin-bars'))""")
+        db.execute(Path('brain/expand-strategies.sql').read_text())
         db.execute(Path('brain/numeric-grants.sql').read_text())
         for role in ('trading_worker','authenticated','anon'):
             self.assertEqual(db.execute("""SELECT has_schema_privilege(%s,'brain_numeric','USAGE'),
@@ -96,7 +101,7 @@ class NumericTest(unittest.TestCase):
         send('kraken:configured:NEARUSD', NEAR, stage='Markdown')
         send('kraken:configured:NEARUSD', NEAR+HOUR, strategy='rsi')
         send('ignored', NEAR, origin='replay')
-        send('ignored', NEAR, strategy='trend-pin-bars')
+        send('baseline', NEAR, strategy='trend-pin-bars')
         worker = subprocess.Popen(command+['run'], env=env)
         try:
             for _ in range(100):
@@ -111,24 +116,24 @@ class NumericTest(unittest.TestCase):
                 time.sleep(.05)
             cards = [json.loads(line) for line in subprocess.check_output(
                 command+['recent'], env=env, text=True).splitlines()]
-            self.assertEqual([(c['cursor'],c['score']) for c in cards], [(6,6),(3,6),(2,4)])
-            self.assertEqual(cards[2]['stage'], 'Markdown')
-            self.assertIsNone(cards[2]['parent_id'])
-            self.assertEqual(cards[2]['reason'], 'opposing Wyckoff stage')
-            self.assertEqual(cards[1]['parent_id'], cards[2]['id'])
-            self.assertEqual(cards[1]['reason'], 'pin-bars -> rsi')
+            self.assertEqual([(c['cursor'],c['score']) for c in cards], [(6,6),(5,5),(3,6),(2,4)])
+            self.assertEqual(cards[3]['stage'], 'Markdown')
+            self.assertIsNone(cards[3]['parent_id'])
+            self.assertEqual(cards[3]['reason'], 'opposing Wyckoff stage')
+            self.assertEqual(cards[2]['parent_id'], cards[3]['id'])
+            self.assertEqual(cards[2]['reason'], 'pin-bars -> rsi')
             for card in cards:
                 self.assertEqual(card['policy'], dict(window_ms=HOUR, pin_then_rsi=1,
                                                       rsi_then_pin=1, opposing_stage=1,
                                                       aligned_stage=1,version=RULE_VERSION))
-            print('Standalone and confluence', cards[2], cards[1])
+            print('Standalone and confluence', cards[3], cards[2])
             print('New event while running', cards[0])
         finally:
             worker.terminate()
             worker.wait(timeout=5)
 
         subprocess.run(command+['once'], env=env, check=True)
-        self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (3,))
+        self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (4,))
         with psycopg.connect(role_dsn, autocommit=True) as reader:
             for forbidden in ['DELETE FROM bot_runtime.signal_events',
                               'UPDATE brain_numeric.decisions SET score=1',
@@ -156,7 +161,7 @@ class NumericTest(unittest.TestCase):
             self.assertEqual([r[0] for r in results], [4,4,5,5,6,5,6,5,5,5,5,6,4])
             self.assertEqual([results[2][1],results[3][1]], ['missing','saved'])
             self.assertEqual(batch(reader), 0)
-            self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (16,))
+            self.assertEqual(db.execute('SELECT count(*) FROM brain_numeric.decisions').fetchone(), (17,))
             send('gap', NEAR)
             db.execute('DELETE FROM signal_events WHERE cursor=22')
             with self.assertRaisesRegex(ValueError, 'Gap'):

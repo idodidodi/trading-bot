@@ -32,7 +32,7 @@ class Policy:
 CANDIDATE_POLICY = Policy(window_ms=3_600_000, pin_then_rsi=1, rsi_then_pin=1, opposing_stage=1, aligned_stage=1)
 
 
-RULE_VERSION = 'numeric-wyckoff-window-v2'
+RULE_VERSION = 'numeric-all-live-v3'
 
 
 def apply_stage(before, side, stage, policy):
@@ -45,8 +45,10 @@ def apply_stage(before, side, stage, policy):
 
 
 def rate(strategy, side, parent, stage, policy):
-    if strategy not in ('rsi', 'pin-bars') or side not in ('bullish', 'bearish'):
+    if not isinstance(strategy, str) or not strategy or side not in ('bullish', 'bearish'):
         raise ValueError('Unsupported signal')
+    if strategy not in ('rsi', 'pin-bars'):
+        return 5, 'baseline'
     if parent is not None:
         boost = policy.pin_then_rsi if strategy == 'rsi' else policy.rsi_then_pin
         return min(10, 5 + boost), 'pin-bars -> rsi' if strategy == 'rsi' else 'rsi -> pin-bars'
@@ -93,7 +95,7 @@ def apply(db, cursor, event, policy):
     if event['contract_version'] != 1 or event['cursor'] != cursor:
         raise ValueError(f'Unexpected contract or cursor at {cursor}')
     strategy = event['strategy']
-    if event['origin'] != 'live' or strategy not in ('rsi', 'pin-bars'):
+    if event['origin'] != 'live':
         return
     sid = event['signal_id']
     if event['kind'] == 'invalidated':
@@ -108,7 +110,7 @@ def apply(db, cursor, event, policy):
         return
     feed, side, at = event['instrument']['source'], event['direction'], event['occurred_at']
     parent = None
-    if policy.window_ms is not None:
+    if strategy in ('rsi', 'pin-bars') and policy.window_ms is not None:
         other = 'rsi' if strategy == 'pin-bars' else 'pin-bars'
         row = db.execute("""
             SELECT d.signal_id FROM brain_numeric.decisions d

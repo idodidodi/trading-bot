@@ -1,7 +1,7 @@
 # Isolated numeric scoring
 
-The active policy for this release is numeric-wyckoff-window-v2.
-New live standard Pin Bars and RSI divergences start at 5/10. A same-feed,
+The active policy for this release is numeric-all-live-v3.
+Every new live detected signal starts at 5/10. Only for standard Pin Bars and RSI, a same-feed,
 same-direction match in either order adds one point to the later signal.
 Only a standalone standard Pin Bar at 4–6 inclusive before Wyckoff adjusts.
 Bullish Markup or bearish Markdown adds one. Bullish Markdown or bearish
@@ -31,6 +31,16 @@ between signal timestamps, including exactly one hour. Only an earlier, still va
 same-side counterpart within the window can qualify. The nearest wins across
 timeframes. Only an unmatched standard pin can incur the opposing stage
 deduction. Scores saturate at 1 and 10. Each decision stores the applied settings and parent ID.
+
+## Upgrade from v2
+
+For an existing installation apply expand-strategies.sql once as the schema
+owner. Verify the decision constraint and keep the same checkpoint. Replace
+only the numeric service code. Existing decisions retain their policy version.
+The Companion candidate reads decisions separately for Bybit demo entries.
+A rollback may restore the v2 worker without removing additional rows or
+narrowing the constraint. The following provisioning instructions are only
+for a fresh installation.
 
 ## Release boundary
 
