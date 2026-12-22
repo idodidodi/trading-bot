@@ -434,10 +434,60 @@ async function configureBacktest(){try{const options=await request('/api/backtes
  const checks=(title,values)=>{const field=node('fieldset');field.append(node('legend',title));const selected=[];for(const value of values){const l=node('label',value),i=node('input');i.type='checkbox';i.value=value;i.checked=title!=='Timeframes'||value!=='1h';selected.push(i);l.prepend(i);field.append(l);}form.append(field);return()=>selected.filter(i=>i.checked).map(i=>i.value);};
  const assets=checks('Historical asset names',options.assets),timeframes=checks('Timeframes',options.timeframes);const strategy=node('select');strategy.setAttribute('aria-label','Strategy');for(const [key,text] of Object.entries(options.strategies)){const o=node('option',key==='confirmed'?'Confirmed RSI divergence':'Warm-up divergence');o.value=key;strategy.append(o);}const logic=node('p');logic.className='strategy-logic';strategy.onchange=()=>logic.textContent=options.strategies[strategy.value];strategy.onchange();form.append(node('label','Strategy'),strategy,logic);const source=node('select');source.setAttribute('aria-label','Historical data source');for(const key of options.sources||['csv']){const o=node('option',key==='alpaca'?'Alpaca US equities':key==='tiingo'?'Tiingo forex':key==='fmp'?'FMP cash indices':'Stored CSV history');o.value=key;source.append(o);}form.append(node('label','Data source'),source);source.onchange=()=>{const allowed=source.value==='alpaca'?options.alpaca_assets:source.value==='tiingo'?options.tiingo_assets:source.value==='fmp'?options.fmp_assets:(options.csv_assets||options.assets);for(const i of form.querySelectorAll('fieldset:first-of-type input')){i.disabled=!allowed.includes(i.value);i.checked=!i.disabled;}};source.onchange();if(options.sources?.includes('alpaca'))form.append(node('p','Alpaca supports US equities; Tiingo supports forex; FMP supports daily, weekly and monthly cash indices. Insufficient warmup is reported as partial history.'));const run=node('button','Run backtest');run.type='submit';form.append(run);form.onsubmit=async e=>{e.preventDefault();run.disabled=true;try{const job=await request('/api/backtests',{assets:assets(),timeframes:timeframes(),strategy:strategy.value,source:source.value});dialog.close();message('Backtest running…');watchBacktest(job.id);}catch(e){message(e.message,true);run.disabled=false;}};dialog.showModal();}catch(e){message(e.message,true);}}
 async function watchBacktest(id){try{const value=await request('/api/backtests?job='+encodeURIComponent(id));if(value.job?.id===id&&['completed','failed'].includes(value.job.status)){message(value.job.error||'Backtest completed',value.job.status==='failed');page=0;await findings('backtest');}else setTimeout(()=>watchBacktest(id),2000);}catch(e){message(e.message,true);}}
-async function loadLogs(){content.replaceChildren(node('h2','Activity & diagnostics'));const filter=node('select');for(const [value,label] of [['all','All events'],['errors','Errors / scans needing attention']]){const o=node('option',label);o.value=value;filter.append(o);}const search=node('input');search.placeholder='Search asset, event or failure reason';search.setAttribute('aria-label','Search logs');const order=node('select');for(const [value,label] of [['newest','Newest first'],['oldest','Oldest first'],['errors','Errors first']]){const o=node('option',label);o.value=value;order.append(o);}const panel=node('div');const refresh=button('Refresh logs',async()=>{refresh.disabled=true;try{rows=(await request('/api/logs?filter='+filter.value)).rows;render();message('Logs refreshed.');}catch(e){message(e.message,true);}finally{refresh.disabled=false;}});content.append(filter,search,order,refresh,panel);let rows=[];
+async function loadLogs(){content.replaceChildren(node('h2','Activity & diagnostics'));if(typeof clerkMode!=='undefined'&&clerkMode)myDailyReview(content);const filter=node('select');for(const [value,label] of [['all','All events'],['errors','Errors / scans needing attention']]){const o=node('option',label);o.value=value;filter.append(o);}const search=node('input');search.placeholder='Search asset, event or failure reason';search.setAttribute('aria-label','Search logs');const order=node('select');for(const [value,label] of [['newest','Newest first'],['oldest','Oldest first'],['errors','Errors first']]){const o=node('option',label);o.value=value;order.append(o);}const panel=node('div');const refresh=button('Refresh logs',async()=>{refresh.disabled=true;try{rows=(await request('/api/logs?filter='+filter.value)).rows;render();message('Logs refreshed.');}catch(e){message(e.message,true);}finally{refresh.disabled=false;}});content.append(filter,search,order,refresh,panel);let rows=[];
  const failed=r=>/error|failed|unavailable|insufficient|retry/i.test(r.event+' '+r.details);
- function render(){const visible=rows.filter(r=>(filter.value==='all'||failed(r))&&(r.event+' '+r.details).toLowerCase().includes(search.value.toLowerCase())).sort((a,b)=>order.value==='errors'?(Number(failed(b))-Number(failed(a))||b.occurred-a.occurred):order.value==='oldest'?a.occurred-b.occurred:b.occurred-a.occurred);panel.replaceChildren(table(['Time · Israel','Event','Details','System data'],visible.map(r=>{const time=node('div');time.append(node('strong',displayTime(r.occurred*1000)),node('small',`${Math.max(0,Math.floor((Date.now()/1000-r.occurred)/60))} min ago`));let details=r.details;try{const d=JSON.parse(details);const score=Number.isInteger(d.brain_score)&&d.brain_score>=1&&d.brain_score<=10?d.brain_score+'/10':'Unscored';details=r.event==='telegram-delivered'&&d.brain_signal_id?'Brain · '+score:`${d.asset||''} · ${d.timeframe||''} · ${d.status||''}. ${d.reason||d.data_notes||''} ${d.candles!==undefined?d.candles+' candles evaluated.':''}`;}catch{}const system=node('small',`Event reference: ${r.occurred}`);system.title='Unix timestamp';return[time,r.event,details,system];})));}
+ function render(){const visible=rows.filter(r=>(filter.value==='all'||failed(r))&&(r.event+' '+r.details).toLowerCase().includes(search.value.toLowerCase())).sort((a,b)=>order.value==='errors'?(Number(failed(b))-Number(failed(a))||b.occurred-a.occurred):order.value==='oldest'?a.occurred-b.occurred:b.occurred-a.occurred);panel.replaceChildren(table(['Time · Israel','Event','Details','System data'],visible.map(r=>{const time=node('div');time.append(node('strong',displayTime(r.occurred*1000)),node('small',`${Math.max(0,Math.floor((Date.now()/1000-r.occurred)/60))} min ago`));let details=r.details;try{const d=JSON.parse(details);const score=Number.isInteger(d.brain_score)&&d.brain_score>=1&&d.brain_score<=10?d.brain_score+'/10'+(d.brain_status==='pending'?' · provisional':''):d.brain_status==='undecorated'?'No rating displayed':'Unscored';details=r.event==='telegram-delivered'&&d.brain_signal_id?'Brain · '+score:`${d.asset||''} · ${d.timeframe||''} · ${d.status||''}. ${d.reason||d.data_notes||''} ${d.candles!==undefined?d.candles+' candles evaluated.':''}`;}catch{}const system=node('small',`Event reference: ${r.occurred}`);system.title='Unix timestamp';return[time,r.event,details,system];})));}
  rows=(await request('/api/logs')).rows;filter.onchange=async()=>{try{rows=(await request('/api/logs?filter='+filter.value)).rows;render();}catch(e){message(e.message,true);}};order.onchange=render;search.oninput=render;render();}
+
+async function myDailyReview(host){
+ const panel=node('section');panel.className='brain-review';panel.hidden=true;
+ host.append(panel);
+ async function refresh(){
+  panel.replaceChildren();
+  let report;
+  try{report=await request('/api/brain-my-review');}
+  catch{panel.hidden=true;return;}
+  if(!panel.isConnected||!clerkSession?.signedIn())return;
+  const days=report.days;
+  const heading=node('div');heading.className='brain-heading';
+  const choose=node('select');choose.setAttribute('aria-label','Israel review date');
+  for(const day of days){
+   const option=node('option',day.day);option.value=day.day;choose.append(option);
+  }
+  choose.disabled=!days.length;
+  heading.append(node('h3','My daily review'),node('span','Private · Israel time'),choose,button('Refresh review',refresh));
+  const body=node('div');body.setAttribute('aria-live','polite');
+  panel.replaceChildren(heading,body,node('small','Telegram feedback only · Updated daily at 07:00 Israel time. Suggestions never change scores or trades automatically.'));
+  panel.hidden=false;
+  function show(){
+   body.replaceChildren();
+   const day=days.find(d=>d.day===choose.value);
+   const labels={'outside coverage':'Before feedback activation','unavailable':'No verified coverage for this day',
+    'missing':'Report missing · No vote totals available','pending':'Awaiting the 07:00 review'};
+   if(!day||labels[day.status]){
+    body.append(node('p',day?labels[day.status]:'Waiting for the first completed day.'));return;
+   }
+   const note=[day.partial?'Partial day':'',day.from&&day.until?displayTime(Date.parse(day.from))+' – '+displayTime(Date.parse(day.until)):'',
+    day.generated?'Generated '+displayTime(Date.parse(day.generated)):''].filter(Boolean);
+   if(note.length)body.append(node('small',note.join(' · ')));
+   if(day.status==='no votes'){body.append(node('p','No recorded vote changes.'));return;}
+   const counts=node('div');counts.className='brain-counts';
+   for(const [key,label] of [['good','Good'],['bad','Bad'],['agreement','Agreed'],['neutral','Confirmed 5'],['pending','Provisional 5'],['unscored','Unscored']]){
+    const cell=node('div');cell.append(node('strong',String(day[key]??0)),node('span',label));counts.append(cell);
+   }
+   body.append(counts);
+   if(!day.candidates.length){body.append(node('p','No disagreements to review.'));return;}
+   body.append(node('h4','Suggestions for review'));
+   for(const c of day.candidates){
+    const row=node('div');row.className='brain-suggestion';
+    const signal=node('div');signal.append(node('strong',c.signal||c.reference),node('small',displayTime(Date.parse(c.at))+' · '+c.version));
+    row.append(signal,node('span',c.vote+' · '+c.shown+'/10'),node('strong',c.review));body.append(row);
+   }
+  }
+  choose.onchange=show;show();
+ }
+ await refresh();
+}
 
 function feedback(source,r){const wrap=node('div');wrap.className='feedback';let rating=r.feedback?.rating??null,revision=r.feedback?.revision||0,timer,saving=false,dirty=false;const stars=[],reviews=node('div');reviews.className='review-ratings';const userStars=node('div');userStars.className='user-stars';userStars.setAttribute('aria-label','Your quality rating');const comment=node('textarea');comment.maxLength=4000;comment.value=r.feedback?.comment||'';comment.placeholder='Comment';const progress=node('span');
  for(let i=1;i<=5;i++){const b=button(i<=rating?'★':'☆',()=>{rating=i;stars.forEach((s,k)=>s.textContent=k<i?'★':'☆');changed(0);});b.className='star';b.setAttribute('aria-label',`${i} stars`);stars.push(b);userStars.append(b);}const auto=node('span');auto.className='automatic-rating';r.ratingElement=auto;updateAutomaticRating(r);reviews.append(userStars,auto);wrap.append(reviews,comment,progress);

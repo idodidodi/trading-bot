@@ -95,6 +95,14 @@ class Gateway:
                        (json.dumps(claims), str(identity.user_id)))
             # Existing database functions remain the authority for viewer/editor/
             # owner permissions and personal Telegram preference ownership.
+            if operation == '/api/brain-my-review':
+                if inputs:
+                    raise ValueError('Private review takes no inputs')
+                report = db.execute('SELECT public.brain_my_review(%s::uuid)',
+                                    (self.installation,)).fetchone()[0]
+                if report is None:
+                    raise MembershipError('Not authorized')
+                return report
             if operation == '/api/signal-reviews':
                 if inputs:
                     raise ValueError('Reviews take no inputs')

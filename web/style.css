@@ -155,3 +155,13 @@ body:has(.asset-hub) #status:empty{display:none}
  .sheet-body label:has(input:not([type=checkbox])),.sheet-body label:has(select){grid-column:1/-1}
  .compact-tables .asset-results .asset-line{padding-block:6px}
 }
+
+.brain-review{margin:18px 0 26px;padding:20px;border:1px solid #28425a;border-radius:14px;background:#0d1929}
+.brain-review small{display:block;color:#a5b8d1;margin:6px 0;line-height:1.5}
+.brain-heading,.brain-counts,.brain-suggestion{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brain-heading h3{margin:0;font-size:1.2rem}.brain-heading>span{margin-right:auto;color:#7dd3fc;font-size:.88rem}
+.brain-counts{margin:16px 0;gap:8px}.brain-counts>div{flex:1 1 100px;background:#15263b;padding:12px;border-radius:8px}
+.brain-counts strong{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}
+.brain-counts span{font-size:.85rem;color:#b8cde3}
+.brain-suggestion{padding:12px 0;border-top:1px solid #294056;overflow-wrap:anywhere}
+.brain-suggestion>div{margin-right:auto;min-width:0}.brain-suggestion>strong{color:#7dd3fc}

@@ -62,6 +62,47 @@ class GatewayTests(unittest.TestCase):
     def call(self,user=0,operation='/api/telegram-alerts',inputs=None):
         return self.gateway.dispatch(self.token(user),self.origin,dict(installation=self.installation,operation=operation,input=inputs or {}))
 
+    def test_private_brain_review(self):
+        schema=os.getenv('BRAIN_CARDS_SCHEMA')
+        if not schema:
+            self.skipTest('Set BRAIN_CARDS_SCHEMA to the candidate brain-cards.sql')
+        operation='/api/brain-my-review'
+        with psycopg.connect(self.dsn,autocommit=True) as db:
+            db.execute("""CREATE SCHEMA brain_numeric;
+                CREATE TABLE brain_numeric.decisions(signal_id text PRIMARY KEY,score int,
+                    feed text, strategy text, timeframe text, direction text, policy jsonb);
+                INSERT INTO brain_numeric.decisions VALUES('s',4,'DEMO','pin-bars','1h','bullish','{}')""")
+            db.execute(Path(schema).read_text(),prepare=False)
+            db.execute(Path('cloud/brain-private-review.sql').read_text(),prepare=False)
+            db.execute("""INSERT INTO brain_cards.profiles VALUES('test',42,true,now()-interval '2 days');
+                INSERT INTO brain_cards.daily(bot,actor,day,report) VALUES
+                ('test',42,(now() AT TIME ZONE 'Asia/Jerusalem')::date-1,
+                 '{"status":"feedback","good":1,"bad":0,"candidates":[{"signal_id":"s","card":"secret-card","shown":4,"vote":"Good","rule_version":"v2","review":"consider promotion"}]}'),
+                ('test',42,(now() AT TIME ZONE 'Asia/Jerusalem')::date-3,'{"status":"no votes","good":99}')""")
+            with self.assertRaises(MembershipError):
+                self.call(0,operation)
+            db.execute("INSERT INTO public.telegram_recipients VALUES(%s,%s,42,'{}',now())",(self.installation,self.users[0]))
+            db.execute("""INSERT INTO brain_cards.review_owners SELECT installation,user_id,'test',42,created_at
+                FROM public.telegram_recipients WHERE installation=%s""",(self.installation,))
+            result=self.call(0,operation)
+            self.assertEqual([r['status'] for r in result['days']],['feedback','missing','outside coverage'])
+            self.assertIsNone(result['days'][2]['good'])
+            self.assertNotIn('secret-card',str(result))
+            self.assertEqual(result['days'][0]['candidates'][0]['signal'],'DEMO · 1h · pin-bars · bullish')
+            for user in (1,2):
+                with self.assertRaises(MembershipError):
+                    self.call(user,operation)
+            with self.assertRaises(ValueError):
+                self.call(0,operation,{'actor':42})
+            db.execute("UPDATE brain_cards.profiles SET enabled=false")
+            with self.assertRaises(MembershipError):
+                self.call(0,operation)
+            db.execute("UPDATE brain_cards.profiles SET enabled=true")
+            db.execute("UPDATE public.telegram_recipients SET telegram_user_id=43 WHERE installation=%s",(self.installation,))
+            with self.assertRaises(MembershipError):
+                self.call(0,operation)
+            db.execute("DELETE FROM public.telegram_recipients WHERE installation=%s",(self.installation,))
+
     def test_owner_viewer_editor_keep_personal_preference_identity(self):
         for user in range(3):
             value=self.call(user);self.assertEqual(value['revision'],0)
