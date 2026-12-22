@@ -79,7 +79,9 @@ def refresh(store, token, card, control, api, snapshot=None):
         field = 'caption' if 'caption' in original else 'text'
         text = original[field]
         if not overflow:
-            for suffix in ('\n\nBrain · 5/10 …','\nBrain 5/10 …','\n5/10 …'):
+            # In-flight messages can still have the previous release's label.
+            for suffix in ('\n\nScore · 5/10 …','\nScore 5/10 …',
+                           '\n\nBrain · 5/10 …','\nBrain 5/10 …','\n5/10 …'):
                 if text.endswith(suffix):
                     text = text[:-len(suffix)]
                     break
@@ -174,5 +176,5 @@ def worker(store, token, dry_run, stop):
             # This optional lane must never stop the scanner.
             return
         except Exception:
-            print('Brain score refresh unavailable. Retrying in 30 seconds.',flush=True)
+            print('Score refresh unavailable. Retrying in 30 seconds.',flush=True)
             stop.wait(30)

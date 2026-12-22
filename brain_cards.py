@@ -59,7 +59,7 @@ def buttons(key, badge=None):
 def decorate(text, score, limit, pending=False):
     from telegram_formatting import utf16_length
     label = '5/10 …' if pending else f'{score}/10'
-    for prefix in ('\n\nBrain · ', '\nBrain ', '\n'):
+    for prefix in ('\n\nScore · ', '\nScore ', '\n'):
         if utf16_length(text + prefix + label) <= limit:
             return text + prefix + label, None
     # At capacity put the label in the existing buttons, never cut the alert.

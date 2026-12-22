@@ -132,7 +132,7 @@ class Cards(unittest.TestCase):
             for _ in range(2):
                 telegram_routing.deliver_routed(store,token,'-7','NEARUSD',event,send,notification_key='pin-bars:key')
             self.assertEqual(len(sent),1)
-            self.assertIn('4/10',sent[0]['text'])
+            self.assertIn('Score · 4/10',sent[0]['text'])
             self.assertEqual(votes(),[(11,1,4,'test-v2')])
             self.assertEqual(click(query(button(0),actor=33,uid='unknown')),'Unavailable')
             self.assertEqual(click(query(button(0),chat=-9,uid='chat')),'Unavailable')
@@ -171,7 +171,7 @@ class Cards(unittest.TestCase):
             rsi.pop('candle_at')
             telegram_routing.deliver_routed(store,token,'-7','RSI',platform_app.signal_alert_event(rsi),
                                            platform_app.send_telegram,payload=rsi)
-            self.assertIn('5/10 …',sent[2]['text'])
+            self.assertIn('Score · 5/10 …',sent[2]['text'])
 
             db.execute('INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,6)',(signal_event('rsi',rsi)['signal_id'],))
             self.assertEqual([json.loads(r[0])['brain_score'] for r in db.execute(
@@ -282,6 +282,12 @@ class Cards(unittest.TestCase):
             self.assertEqual((report()['pending'],report()['neutral'],report()['good']), (0,1,1))
             self.assertIsNone(run())
             sid=send(2,True)
+            # Simulate a provisional message queued before the label change.
+            changed=db.execute("""UPDATE brain_cards.refresh_jobs
+                SET snapshot=replace(snapshot::text,'Score · ','Brain · ')::jsonb
+                WHERE finished IS NULL AND control='plain' RETURNING snapshot""").fetchall()
+            self.assertEqual(len(changed),1)
+            self.assertIn('Brain · 5/10 …',changed[0][0]['text'])
             db.execute("INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,6)",(sid,))
             due()
             stop=Mock()
@@ -292,7 +298,8 @@ class Cards(unittest.TestCase):
             stop.is_set.side_effect=[False,True]
             with patch('local_settings.delivery_dry_run',return_value=False),patch('telegram_checklist.api',side_effect=editor):
                 brain_refresh.worker(store,token,False,stop)
-            self.assertTrue(edits[-1]['text'].endswith('6/10'))
+            self.assertTrue(edits[-1]['text'].endswith('Score · 6/10'))
+            self.assertNotIn('Brain',edits[-1]['text'])
             self.assertEqual(len(edits[-1]['reply_markup']['inline_keyboard']),1)
             send(3)
             db.execute("UPDATE brain_cards.refresh_jobs SET expires=now() WHERE finished IS NULL")

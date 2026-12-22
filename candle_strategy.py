@@ -37,7 +37,7 @@ def scan(store, asset, timeframe, candles, rules, now, selection_start=None, cat
                 continue
             signal.update(asset=asset['id'])
             from near_alerts import annotation
-            signal.update(annotation(asset,candles,signal['confirmed_at']))
+            signal.update(annotation(asset,candles,signal['confirmed_at'],strategy=engine.STRATEGY))
             if engine.STRATEGY in ('pin-bars', 'bb-pin-bars', 'trend-pin-bars'):
                 from pinbar_chart import snapshot
                 signal['chart_candles'] = snapshot(candles, signal['candle_at'])

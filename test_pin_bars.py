@@ -1,5 +1,6 @@
 from test_postgres_support import TestStore as Store, PostgresTestCase
 from dataclasses import replace
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -102,6 +103,27 @@ class PinBarTests(PostgresTestCase):
             self.assertEqual(data['signals'][0]['strategy'],'pin-bars')
             self.assertEqual(store.rows(),[]) # No RSI signal or delivery is fabricated.
             self.assertEqual(data['coverage'][0]['asset'],'X')
+
+    def test_xrp_stage_is_frozen_on_the_signal_and_queued_message(self):
+        from near_alerts import annotation
+        with tempfile.TemporaryDirectory() as folder:
+            store=Store(Path(folder)/'db')
+            asset=dict(id='XRPUSD',provider='kraken',exchange='Kraken',symbol='XRP/USD')
+            candles=bars()
+            at=candles[-1].end
+            rules=pin_bars.load_rules()
+            pin_bars.scan(store,asset,'4h',candles[:-1],rules,candles[-2].end)
+            pin_bars.scan(store,asset,'4h',candles,rules,at)
+            with store.connect() as db:
+                saved=json.loads(db.execute('SELECT payload FROM pin_bar_signals').fetchone()[0])
+                text=db.execute("SELECT text FROM notification_queue WHERE id LIKE 'pin-bars:%%'").fetchone()[0]
+            stage=saved['wyckoff']
+            self.assertEqual((stage['stage'],stage['as_of'],stage['estimated']),('Markup',at,True))
+            self.assertIn('Wyckoff stage (estimated; no volume): Markup',text)
+            future=replace(candles[-1],start=at,end=at+14400000,close=1)
+            self.assertEqual(annotation(asset,candles+[future],at,strategy='pin-bars')['wyckoff'],stage)
+            for other in ('bb-pin-bars','trend-pin-bars','rsi-pb','rsi',None):
+                self.assertEqual(annotation(asset,candles,at,strategy=other),{})
 
     def test_feed_and_version_baselines_and_gap_guard(self):
         with tempfile.TemporaryDirectory() as folder:

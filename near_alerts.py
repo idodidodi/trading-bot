@@ -62,8 +62,8 @@ def plan(store,state,asset,frame,strategies,now):
     return sorted(wanted),resumes
 
 
-def annotation(asset,candles,at):
-    if asset.get('id')!='NEARUSD':return {}
+def annotation(asset,candles,at,*,strategy=None):
+    if strategy!='pin-bars' and asset.get('id')!='NEARUSD':return {}
     from wyckoff_context import analyze
     return {'wyckoff':analyze(candles,asset.get('_volumes',{}),at)}
 

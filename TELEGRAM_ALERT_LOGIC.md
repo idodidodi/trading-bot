@@ -2,18 +2,19 @@
 
 ## Numeric score cards and private votes — last reviewed 2026-12-22
 
-All three switches default off. Production on December 22 recorded scored and
-Unscored cards and ran the daily timer. No live test alert or vote was sent.
-The expanded strategy coverage below is a local candidate. Presentation and
-votes do not control signal qualification, alert routing or orders. The separate
-Companion candidate checks Brain decisions for new Bybit demo entries only.
+All three switches default off. On December 22 production delivered v3 scores
+and edited provisional cards. Companion checks committed scores for new
+Bybit demo entries and overflow simulations. Votes never change the score.
+The local v4 candidate labels new cards “Score · 5/10” (example) and preserves
+compact numeric and button fallbacks. Pending edits recognize both the former
+“Brain” label and “Score”. No historical messages are replayed.
 
 * With BRAIN_SIGNAL_CARDS=1, telegram_routing.deliver_routed wraps the existing
   sender for standard pin-bars notifications and RSI divergence alerts.
-  The local all-live candidate also resolves BB Pin Bars, Trend Pin Bars,
+  The sender also resolves BB Pin Bars, Trend Pin Bars,
   RSI-PB and MA cross from their own persisted strategy rows. These begin
   at 5/10 without confluence or Wyckoff changes. Companion entry checks
-  use committed Brain decisions independently of delivery or votes.
+  use committed scoring decisions independently of delivery or votes.
   brain_cards.sender resolves the Signal Service identity from the saved
   payload. Group, fallback, subscription, portfolio and personal copies retain
   their existing gating, destination, delivery key, sound and retry handling.
@@ -561,8 +562,14 @@ used only history available at that close, including Kraken volume.
 
 ### Wyckoff stage annotation
 
-NEAR RSI and pin-bar findings save an informational estimate from the same frame,
-using only candles closed by the signal's timestamp. The Telegram line is
+Verified production v3 limits estimates to NEARUSD. In the local v4 candidate,
+candle_strategy.scan passes the strategy to near_alerts.annotation. Every new
+standard Pin Bar saves its own frame's estimate using only bars closed by the
+signal timestamp. Existing NEARUSD annotations on other strategies remain.
+The scorer uses the frozen stage. Bullish Markdown or bearish Markup takes
+priority over a matching earlier RSI and scores 4/10. An aligned stage and
+confluence together still score 6/10. Unclear or unavailable stages leave the
+baseline or confluence score unchanged. The reverse Pin Bar → RSI rule remains. The Telegram line is
 `Wyckoff stage (estimated): Accumulation`, Markup, Distribution, Markdown or Unclear.
 It does not gate signals or claim a full Wyckoff schematic/phase identification.
 `kraken_feed.fetch_kraken` retains finite nonnegative volume from OHLC element 6,
