@@ -29,7 +29,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   });
   await page.goto('https://fixture.invalid/logs');
   await page.getByText('Good · 4/10').waitFor();
-  await page.getByText('Brain · 5/10 · provisional').waitFor();
+  await page.getByText('Score · 5/10 · provisional').waitFor();
   await page.getByText('Provisional 5').waitFor();
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.locator('.brain-review').evaluate(el=>el.scrollWidth<=el.clientWidth));

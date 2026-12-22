@@ -19,7 +19,7 @@ const companion=process.argv[2];
       details:JSON.stringify({brain_signal_id:String(i),brain_score:score})
     }))});
     `+logs+'\nloadLogs()'});
-  for(const label of ['Brain · 4/10','Brain · 6/10','Brain · Unscored','Brain · 5/10'])
+  for(const label of ['Score · 4/10','Score · 6/10','Score · Unscored','Score · 5/10'])
     await page.getByText(label,{exact:true}).waitFor();
   const html=fs.readFileSync(companion+'/src/index.html','utf8');
   const fragment=html.split('id="signalLog">')[1].split('</section>')[0];
@@ -35,6 +35,8 @@ const companion=process.argv[2];
   }}},report(raw,{}, {},{},''));
   await other.addScriptTag({path:companion+'/src/signal-log.js'});
   await other.click('#logRefresh');
+  await other.getByRole('columnheader',{name:'Score',exact:true}).waitFor();
+  assert.equal(await other.getByText('Brain',{exact:true}).count(),0);
   await other.getByText('6/10',{exact:true}).waitFor();
   assert.deepEqual(await other.locator('#logRows tbody tr td:nth-child(4) span').allTextContents(),['6/10','4/10','—']);
   console.log('Both log renderers passed');
