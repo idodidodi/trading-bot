@@ -23,6 +23,13 @@ def keyboard(key, done=False):
                                  'callback_data': f'cl:{"undo" if done else "done"}:{key}'}]]}
 
 
+class TelegramHTTPError(RuntimeError):
+    def __init__(self, code, retry_after=None):
+        super().__init__(f'Telegram checklist HTTP {code}')
+        self.code = code
+        self.retry_after = retry_after if type(retry_after) is int else None
+
+
 def api(token, method, body):
     request = urllib.request.Request(f'https://api.telegram.org/bot{token}/{method}',
         data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
@@ -41,6 +48,8 @@ def api(token, method, body):
         if method == 'deleteMessage' and "message can't be deleted" in result.get('description', '').lower():
             from telegram_dismissal import MessageCannotBeDeleted
             raise MessageCannotBeDeleted('Telegram cannot delete this message') from None
+        if method in ('editMessageText','editMessageCaption'):
+            raise TelegramHTTPError(exc.code, (result.get('parameters') or {}).get('retry_after')) from None
         raise RuntimeError(f'Telegram checklist HTTP {exc.code}') from None
     except (OSError, http.client.HTTPException):
         # urllib can expose disconnects and incomplete reads directly instead
@@ -57,11 +66,13 @@ def bot_key(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def prepare(store, token, text, entities, caption=False, rating_key=None):
+def prepare(store, token, text, entities, caption=False, rating_key=None, rating_badge=None):
     key = uuid.uuid4().hex
     original = {'caption': text, 'caption_entities': entities} if caption else dict(text=text, entities=entities)
     if rating_key:
         original['_rating_key'] = rating_key
+        if rating_badge:
+            original['_rating_badge'] = rating_badge
     with store.connect() as db:
         db.execute('INSERT INTO telegram_checklist(id,bot,original) VALUES(%s,%s,%s)',
                    (key, bot_key(token), json.dumps(original)))
@@ -92,11 +103,12 @@ def handle(store, token, query):
         done = action == 'done'
         original = json.loads(row[0])
         rating_key = original.pop('_rating_key', None)
+        badge = original.pop('_rating_badge', None)
         markup = keyboard(key, done)
         if rating_key and not done:
             from brain_cards import buttons, feedback
             if feedback():
-                markup['inline_keyboard'].extend(buttons(rating_key))
+                markup['inline_keyboard'].extend(buttons(rating_key, badge))
         body = dict(text='✓ Completed', entities=[]) if done else original
         assert_worker(store)
         method = 'editMessageCaption' if 'caption' in original else 'editMessageText'

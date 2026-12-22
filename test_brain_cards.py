@@ -23,6 +23,16 @@ from signal_contract import signal_event
 
 
 class Cards(unittest.TestCase):
+    def test_edit_rate_limit(self):
+        import urllib.error
+        err=urllib.error.HTTPError('private',429,'limited',{},
+            io.BytesIO(b'{"parameters":{"retry_after":73}}'))
+        with patch('telegram_checklist.urllib.request.urlopen',side_effect=err):
+            with self.assertRaises(listener.TelegramHTTPError) as caught:
+                listener.api('token','editMessageCaption',{})
+        self.assertEqual((caught.exception.code,caught.exception.retry_after),(429,73))
+        self.assertNotIn('private',str(caught.exception))
+
     def test_review(self):
         now=datetime.now(brain_daily.ZONE)
         rows=[(str(i),'card',score,'v2',choice,now) for i,(score,choice) in enumerate(
@@ -74,7 +84,7 @@ class Cards(unittest.TestCase):
         store=Store()
         token='123:fixture'
         bot=listener.bot_key(token)
-        db.execute('INSERT INTO brain_cards.profiles(bot,actor,enabled) VALUES(%s,11,true),(%s,22,true)',(bot,bot))
+        db.execute('INSERT INTO brain_cards.profiles(bot,actor,enabled,activated_at) VALUES(%s,11,true,now()),(%s,22,true,now())',(bot,bot))
         sent=[]
         def query(data,actor=11,chat=-7,message=101,uid='early'):
             return dict(id=uid,data=data,message=dict(chat=dict(id=chat),message_id=message),**{'from':dict(id=actor)})
@@ -109,12 +119,10 @@ class Cards(unittest.TestCase):
         with patch.dict(os.environ,dict(BRAIN_SIGNAL_CARDS='1',BRAIN_CARD_FEEDBACK='1',
                         TELEGRAM_CHECKLIST_ENABLED='true',TELEGRAM_GROUP_DISMISSAL_ENABLED='false')), \
              patch('platform_app.Store',return_value=store),patch('postgres_store.assert_worker'), \
-             patch('telegram_routing.select',return_value=('-7',None)),patch('telegram_delivery.source',return_value={}), \
+             patch('telegram_routing.select',return_value=('-7',None)),patch('telegram_delivery.source',side_effect=dict), \
              patch('urllib.request.urlopen',side_effect=request),patch('pinbar_chart.render',return_value=b'PNG'):
             original='x'*1024
-            self.assertEqual(brain_cards.prepare(store,token,-7,None,sid,('x','y'),original,1024),
-                             (original,None,None,None))
-            self.assertEqual(db.execute('SELECT count(*) FROM brain_cards.cards').fetchone(),(0,))
+            self.assertEqual(brain_cards.decorate(original,4,1024),(original,'4/10'))
             event='notification:pin-bars:key'
             send=pinbar_chart.notification_sender(store,'pin-bars:key',platform_app.send_telegram)
             for _ in range(2):
@@ -159,11 +167,11 @@ class Cards(unittest.TestCase):
             rsi.pop('candle_at')
             telegram_routing.deliver_routed(store,token,'-7','RSI',platform_app.signal_alert_event(rsi),
                                            platform_app.send_telegram,payload=rsi)
-            self.assertIn('Unscored',sent[2]['text'])
-            self.assertNotIn('5/10',sent[2]['text'])
+            self.assertIn('5/10 …',sent[2]['text'])
+
             db.execute('INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,6)',(signal_event('rsi',rsi)['signal_id'],))
             self.assertEqual([json.loads(r[0])['brain_score'] for r in db.execute(
-                "SELECT details FROM activity_log WHERE event='telegram-delivered' ORDER BY id")],[4,4,None])
+                "SELECT details FROM activity_log WHERE event='telegram-delivered' ORDER BY id")],[4,4,5])
             stop=threading.Event()
             def poll(t,method,body):
                 if method=='getUpdates':
@@ -181,6 +189,7 @@ class Cards(unittest.TestCase):
             db.execute('CREATE ROLE brain_daily_reviewer')
             db.execute(Path('cloud/brain-daily-grants.sql').read_text())
             db.execute('INSERT INTO brain_cards.profiles(bot,actor,enabled) VALUES(%s,33,true)',(bot,))
+            db.execute("UPDATE brain_cards.profiles SET activated_at=(SELECT min(created) FROM brain_cards.cards) WHERE actor=33")
             now=datetime.now(brain_daily.ZONE)+timedelta(days=1)
             with db.transaction():
                 db.execute('SET LOCAL ROLE brain_daily_reviewer')
@@ -198,6 +207,281 @@ class Cards(unittest.TestCase):
                 conn.execute('UPDATE brain_numeric.decisions SET score=1')
             if os.getenv('COMPANION_LOG_SOURCE'):
                 self.check_log(db,dsn,sid)
+
+            self.check_recovery(db,store,token,bot,query)
+
+            self.check_late(db,store,token,query,sent,button,pin,click)
+
+            self.check_scheduler(db,store,token,pin,sent,query,click,button)
+
+    def check_scheduler(self,db,store,token,pin,sent,query,click,button):
+        import brain_refresh
+        from unittest.mock import Mock
+        edits=[]
+        def editor(t,m,b):
+            self.assertEqual(m,'editMessageText')
+            edits.append(b)
+        def due():
+            db.execute("UPDATE brain_cards.refresh_jobs SET due=now() WHERE finished IS NULL")
+        def run(api=editor):
+            due()
+            return brain_refresh.tick(store,token,api)
+        def send(i,plain=False):
+            s=pin|dict(candle_at=5000+i)
+            key=f'queue{i}'
+            db.execute('INSERT INTO pin_bar_signals VALUES(%s,%s)',(key,json.dumps(s)))
+            with patch.dict(os.environ,dict(TELEGRAM_CHECKLIST_ENABLED='false' if plain else 'true')):
+                telegram_routing.deliver_routed(store,token,'-7','Scheduled','notification:pin-bars:'+key,
+                    platform_app.send_telegram,notification_key='pin-bars:'+key)
+            self.assertIn('5/10 …',sent[-1]['text'])
+            return signal_event('pin-bars',s)['signal_id']
+        with patch.dict(os.environ,dict(BRAIN_LATE_SCORES='1')):
+            sid=send(1)
+            original=button(-1)
+            mid=100+len(sent)
+            self.assertTrue(click(query(original,message=mid,uid='initial-five')).startswith('Saved'))
+            def report():
+                return brain_daily.summarize(db.execute('''SELECT signal_id,card,shown,rule_version,choice,clicked
+                    FROM brain_cards.current_votes WHERE actor=11 AND signal_id=%s''',(sid,)))
+            self.assertEqual((report()['pending'],report()['neutral']),(1,0))
+            self.assertIsNone(brain_refresh.tick(store,token,editor))
+            self.assertEqual(run(),('waiting',0))
+            self.assertIsNone(brain_refresh.tick(store,token,editor))
+            db.execute("INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,5)",(sid,))
+            def rate_limit(*args):
+                raise listener.TelegramHTTPError(429,55)
+            self.assertEqual(run(rate_limit),('retry',55))
+            self.assertTrue(db.execute("SELECT due>now()+interval '50 seconds' FROM brain_cards.refresh_jobs").fetchone()[0])
+            def lost(*args):
+                editor(*args)
+                raise RuntimeError('timeout')
+            self.assertEqual(run(lost),('retry',0))
+            self.assertEqual(run(),('updated',0))
+            self.assertEqual(edits[0],edits[1])
+            self.assertTrue(edits[1]['text'].endswith('5/10'))
+            final=edits[1]['reply_markup']['inline_keyboard'][-1][0]['callback_data']
+            self.assertTrue(click(query(final,message=mid,uid='confirmed-five')).startswith('Saved'))
+            self.assertTrue(click(query(original,message=mid,uid='delayed-five')).startswith('Saved'))
+            self.assertEqual((report()['pending'],report()['neutral'],report()['good']), (0,1,1))
+            self.assertIsNone(run())
+            sid=send(2,True)
+            db.execute("INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,6)",(sid,))
+            due()
+            stop=Mock()
+            stop.is_set.side_effect=[False,True]
+            with patch('local_settings.delivery_dry_run',return_value=True),patch('telegram_checklist.api',side_effect=editor):
+                brain_refresh.worker(store,token,True,stop)
+            self.assertEqual(len(edits),2)
+            stop.is_set.side_effect=[False,True]
+            with patch('local_settings.delivery_dry_run',return_value=False),patch('telegram_checklist.api',side_effect=editor):
+                brain_refresh.worker(store,token,False,stop)
+            self.assertTrue(edits[-1]['text'].endswith('6/10'))
+            self.assertEqual(len(edits[-1]['reply_markup']['inline_keyboard']),1)
+            send(3)
+            db.execute("UPDATE brain_cards.refresh_jobs SET expires=now() WHERE finished IS NULL")
+            self.assertEqual(run(),('expired',0))
+            sid=send(4)
+            db.execute("INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,4)",(sid,))
+            def deleted(*args):
+                raise listener.TelegramHTTPError(400)
+            self.assertEqual(run(deleted),('rejected',0))
+            self.assertIsNone(run())
+            self.assertEqual(db.execute("SELECT count(*) FROM brain_cards.refresh_jobs WHERE finished IS NULL OR snapshot IS NOT NULL").fetchone(),(0,))
+            self.assertEqual(len(edits),3)
+            db.execute("ALTER TABLE brain_cards.refresh_jobs RENAME TO unavailable_queue")
+            try:
+                send(5)
+            finally:
+                db.execute("ALTER TABLE brain_cards.unavailable_queue RENAME TO refresh_jobs")
+            self.assertIn('queue unavailable',db.execute("SELECT details FROM activity_log ORDER BY id DESC LIMIT 1").fetchone()[0])
+
+    def check_late(self,db,store,token,query,sent,button,pin,click):
+        from functools import partial
+        import brain_refresh
+        import telegram_personal
+        from telegram_formatting import utf16_length
+        edits=[]
+        def edit(t,m,b):
+            edits.append((m,b))
+        for i,(size,personal) in enumerate([(1008,None),(1011,11),(1024,0),(12,None),(1011,None)]):
+            index=len(sent)
+            message=index+101
+            photo=size>12
+            prefix = '🌟' if i==2 else ('x\n'*18 if i==4 else '')
+            text=prefix+'x'*(size-utf16_length(prefix))
+            signal=pin | dict(candle_at=1000+i)
+            key=f'late{i}'
+            db.execute('INSERT INTO pin_bar_signals VALUES(%s,%s)',(key,json.dumps(signal)))
+            sid=signal_event('pin-bars',signal)['signal_id']
+            event='notification:pin-bars:'+key
+            send=platform_app.send_telegram
+            if photo:
+                send=pinbar_chart.notification_sender(store,'pin-bars:'+key,send)
+            if personal is None:
+                telegram_routing.deliver_routed(store,token,'-7',text,event,send,notification_key='pin-bars:'+key)
+            else:
+                send=brain_cards.sender(store,send,event,None,'pin-bars:'+key)
+                telegram_delivery.deliver(store,token,'-7',text,event,partial(send,dismissal_user_id=personal))
+            self.assertEqual(len(sent),index+1)
+            payload=sent[index]
+            self.assertTrue(payload['text'].startswith(text))
+            self.assertLessEqual(utf16_length(payload['text']),1024 if photo else 4096)
+            self.assertIn('5/10 …',str(payload))
+            done=payload['reply_markup']['inline_keyboard'][0][0]['callback_data']
+            undo=done.replace(':done:',':undo:')
+            original=button(index)
+            card=original.split(':')[-1]
+            def refresh(api=edit):
+                return brain_refresh.refresh(store,token,card,done,api)
+            self.assertEqual(refresh(),'waiting')
+            def action(data):
+                q=query(data,message=message,uid=key+data)
+                if personal is None:
+                    listener.handle(store,token,q)
+                else:
+                    telegram_personal.process(store,token,q)
+            def decide():
+                db.execute('INSERT INTO brain_numeric.decisions(signal_id,score) VALUES(%s,4)',(sid,))
+            def transition(t,m,b):
+                edit(t,m,b)
+                if m.startswith('edit'):
+                    if i != 4:
+                        during_done = ':undo:' in b['reply_markup']['inline_keyboard'][0][0]['callback_data']
+                        if during_done == (i != 1):
+                            decide()
+                        self.assertIn(refresh(),('inactive','waiting'))
+            before=query(original,message=message,uid='before'+key)
+            self.assertTrue(click(before).startswith('Saved'))
+            with patch('telegram_checklist.api',side_effect=transition):
+                action(done)
+                self.assertEqual(refresh(),'waiting' if i in (1,4) else 'inactive')
+                action(undo)
+            if i==4:
+                self.assertEqual(refresh(),'waiting')
+                decide()
+            self.assertEqual(edits[-2][1]['reply_markup'],payload['reply_markup'])
+            field='caption' if photo else 'text'
+            self.assertEqual(edits[-2][1][field],payload['text'])
+            def lost(t,m,b):
+                edit(t,m,b)
+                raise RuntimeError('lost response')
+            with self.assertRaisesRegex(RuntimeError,'lost response'):
+                refresh(lost)
+            revised=edits[-1][1]['reply_markup']['inline_keyboard'][-1][0]['callback_data']
+            after=query(revised,message=message,uid='after'+key)
+            self.assertEqual(click(query(revised,message=message+1,uid='wrong'+key)),'Unavailable')
+            if personal==11:
+                self.assertEqual(click(query(revised,actor=22,message=message,uid='other'+key)),'Unavailable')
+            self.assertTrue(click(after).startswith('Saved'))
+            self.assertEqual(refresh(),'updated')
+            self.assertEqual(edits[-2],edits[-1])
+            self.assertEqual(refresh(),'stale')
+            self.assertEqual(click(after),'Already received')
+            self.assertEqual(click(before),'Already received')
+            self.assertTrue(click(query(original,message=message,uid='old'+key)).startswith('Saved'))
+            self.assertEqual(db.execute("""SELECT shown,rule_version FROM brain_cards.vote_changes
+                WHERE card=%s ORDER BY seq""",(card,)).fetchall(),[(5,'pending-5-v1'),(4,'test-v2')])
+            self.assertEqual(db.execute('SELECT shown,rule_version FROM brain_cards.cards WHERE id=%s',
+                                        (card,)).fetchone(),(5,'pending-5-v1'))
+            method,updated=edits[-1]
+            self.assertEqual(method,'editMessageCaption' if photo else 'editMessageText')
+            self.assertTrue(updated[field].startswith(text))
+            self.assertLessEqual(utf16_length(updated[field]),1024 if photo else 4096)
+            self.assertIn('4/10',str(updated))
+            self.assertNotIn('Unscored',str(updated))
+            self.assertNotEqual(original,revised)
+            with patch('telegram_checklist.api',side_effect=edit):
+                action(done)
+                action(undo)
+                self.assertEqual(edits[-2][1][field],updated[field])
+                self.assertEqual(edits[-2][1]['reply_markup'],updated['reply_markup'])
+                if personal is not None:
+                    action(done)
+                    db.execute("""UPDATE telegram_personal_messages
+                        SET state=jsonb_set(state::jsonb,'{delete_at}','1')::text WHERE id=%s""",
+                        (done.split(':')[-1],))
+                    telegram_personal.process(store,token)
+                    self.assertEqual(edits[-1][0],'deleteMessage')
+                    self.assertEqual(refresh(),'dismissed')
+            self.assertEqual(len(sent),index+1)
+        for key,status in [('bb-pin-bars:x','unsupported'),('pin-bars:missing','unknown')]:
+            event='notification:'+key
+            send=brain_cards.sender(store,platform_app.send_telegram,event,None,key)
+            telegram_delivery.deliver(store,token,'-7','unchanged',event,send)
+            self.assertEqual(sent[-1]['text'],'unchanged')
+            self.assertNotIn('br:',str(sent[-1]))
+            details=json.loads(db.execute('SELECT details FROM activity_log ORDER BY id DESC LIMIT 1').fetchone()[0])
+            self.assertEqual(details['brain_status'],status)
+            self.assertNotIn('brain_score',details)
+
+    def check_recovery(self,db,store,token,bot,query):
+        # Jerusalem's fall clock change makes the second day 25 hours long.
+        start=datetime(2026,10,24,12,tzinfo=brain_daily.ZONE)
+        db.execute("INSERT INTO brain_cards.profiles(bot,actor,enabled) VALUES(%s,44,true)",(bot,))
+        def card(i,score,version,stamp):
+            key=f'{i:032x}'
+            db.execute("""INSERT INTO telegram_delivery(id,owner,locked_until,accepted,message_id)
+                VALUES(%s,'attempt',0,1,%s)""",(key,i))
+            db.execute("""INSERT INTO brain_cards.cards
+                (id,bot,chat,personal,signal_id,delivery,attempt,shown,rule_version,created)
+                VALUES(%s,%s,'-9',44,'logical',%s,'attempt',%s,%s,%s)""",
+                (key,bot,key,score,version,stamp))
+            return key
+        def vote(i,uid,stamp,side='g',expected='Saved'):
+            answers=[]
+            brain_cards.callback(store,token,query(f'br:{side}:{i:032x}',44,-9,i,uid),
+                                 lambda t,m,b: answers.append(b['text']))
+            self.assertTrue(answers[0].startswith(expected),answers)
+            if expected=='Saved':
+                db.execute('UPDATE brain_cards.clicks SET clicked=%s WHERE callback=%s',(stamp,uid))
+        late=start+timedelta(hours=11,minutes=59)
+        midnight=late+timedelta(minutes=1)
+        card(201,None,None,start)
+        rated=card(202,4,'v1',start)
+        vote(201,'first',late)
+        vote(202,'rated',late)
+        vote(202,'rated',late,expected='Already received')
+        with self.subTest('updated evidence'):
+            self.assertEqual(db.execute("""SELECT card,shown,rule_version FROM brain_cards.current_votes
+                WHERE actor=44""").fetchall(),[(rated,4,'v1')])
+        card(203,4,'v1',midnight)
+        vote(203,'copy',midnight)
+        vote(201,'older',midnight)
+        self.assertEqual(db.execute('SELECT card FROM brain_cards.current_votes WHERE actor=44').fetchall(),[(rated,)])
+        revised=card(204,4,'v2',midnight+timedelta(days=2))
+        vote(204,'revision',midnight+timedelta(days=2))
+        vote(204,'flip',midnight+timedelta(days=3),'b')
+        with self.subTest('missed days'):
+            db.execute(Path('cloud/brain-cards.sql').read_text())
+            with self.assertRaisesRegex(RuntimeError,'activation'):
+                brain_daily.run(db,midnight)
+            self.assertEqual(db.execute("SELECT count(*) FROM brain_cards.daily WHERE actor=44").fetchone(),(0,))
+            db.execute("UPDATE brain_cards.profiles SET activated_at=%s WHERE actor=44",(start,))
+            db.execute("""INSERT INTO brain_cards.daily VALUES(%s,44,%s,'{"status":"original"}')""",
+                       (bot,start.date()-timedelta(days=1)))
+            with db.transaction():
+                db.execute('SET LOCAL ROLE brain_daily_reviewer')
+                for _ in range(2):
+                    brain_daily.run(db,midnight+timedelta(days=4,hours=7))
+            rows=db.execute('SELECT day,report FROM brain_cards.daily WHERE actor=44 ORDER BY day').fetchall()
+            self.assertEqual([d for d,r in rows],[start.date()+timedelta(days=i) for i in range(-1,5)])
+            original,first,copy,gap,revision,flip=[r for d,r in rows]
+            self.assertEqual(original,{'status':'original'})
+            self.assertEqual(first['from'],start.isoformat())
+            self.assertEqual(copy['from'],midnight.isoformat())
+            self.assertEqual(copy['until'],(midnight+timedelta(days=1)).isoformat())
+            self.assertEqual((first['good'],first['unscored'],first['candidates'][0]['card']),(1,0,rated))
+            self.assertEqual((copy['status'],copy['good']),('no votes',0))
+            self.assertEqual(gap['status'],'unavailable')
+            self.assertNotIn('bad',gap)
+            self.assertEqual((revision['candidates'][0]['card'],revision['candidates'][0]['rule_version']),(revised,'v2'))
+            db.execute("UPDATE brain_cards.daily SET report='{}' WHERE actor=44 AND day=%s",(start.date(),))
+            with db.transaction():
+                db.execute('SET LOCAL ROLE brain_daily_reviewer')
+                brain_daily.run(db,midnight+timedelta(days=4,hours=7))
+            self.assertEqual(db.execute('SELECT report FROM brain_cards.daily WHERE actor=44 AND day=%s',
+                                        (start.date(),)).fetchone(),({},))
+            self.assertEqual((flip['bad'],flip['agreement'],flip['candidates']),(1,1,[]))
 
     def check_log(self,db,dsn,sid):
         db.execute('''ALTER TABLE managed_config ADD COLUMN revision int, ADD COLUMN applied_revision int;

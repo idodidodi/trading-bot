@@ -9,6 +9,9 @@ from telegram_checklist import bot_key
 from postgres_store import WorkerOwned
 
 
+PROVISIONAL = 'pending-5-v1'
+
+
 def enabled():
     return os.getenv('BRAIN_SIGNAL_CARDS') == '1'
 
@@ -20,6 +23,10 @@ def feedback():
 def sender(store, send, event, payload, key):
     if not enabled():
         return send
+    prefix = (key or '').partition(':')[0]
+    if prefix in ('bb-pin-bars', 'trend-pin-bars', 'rsi-pb', 'ma-cross'):
+        return partial(send, rating_status='unsupported')
+    unknown = partial(send, rating_status='unknown')
     try:
         from signal_contract import signal_event
         if key and key.startswith('pin-bars:'):
@@ -27,9 +34,11 @@ def sender(store, send, event, payload, key):
                 row = db.execute('SELECT payload FROM pin_bar_signals WHERE id=%s',
                                  (key.split(':', 1)[1],)).fetchone()
             if not row:
-                return send
+                return unknown
             payload, strategy = json.loads(row[0]), 'pin-bars'
-        elif not key and event.startswith('divergence:') and payload:
+        elif not key and event.startswith('divergence:'):
+            if not payload:
+                return unknown
             strategy = 'rsi'
         else:
             return send
@@ -39,29 +48,36 @@ def sender(store, send, event, payload, key):
         raise
     except Exception:
         # Optional metadata must not cause a delivery retry.
-        return send
+        return unknown
 
 
-def buttons(key):
-    return [[dict(text=label, callback_data=f'br:{code}:{key}')
+def buttons(key, badge=None):
+    return [[dict(text=f'{label} · {badge}' if badge else label, callback_data=f'br:{code}:{key}')
              for label, code in [('👍 Good','g'), ('👎 Bad','b')]]]
 
 
-def prepare(store, token, chat, personal, sid, receipt, text, limit):
+def decorate(text, score, limit, pending=False):
     from telegram_formatting import utf16_length
-    score, key, version = None, None, None
+    label = '5/10 …' if pending else f'{score}/10'
+    for prefix in ('\n\nBrain · ', '\nBrain ', '\n'):
+        if utf16_length(text + prefix + label) <= limit:
+            return text + prefix + label, None
+    # At capacity put the label in the existing buttons, never cut the alert.
+    return text, label
+
+
+def prepare(store, token, chat, personal, sid, receipt, text, limit):
+    score, key, version = 5, None, PROVISIONAL
     wants_feedback = feedback() and receipt is not None
     candidate = None
     try:
         with store.connect() as db:
             db.execute("SET LOCAL statement_timeout='500ms'")
             evidence, = db.execute('SELECT brain_cards.machine(%s)', (sid,)).fetchone()
-            if evidence:
+            if (evidence and type(evidence.get('score')) is int and 1 <= evidence['score'] <= 10
+                    and isinstance(evidence.get('version'),str) and evidence['version']):
                 score, version = evidence['score'], evidence['version']
-            if score is not None and (type(score) is not int or not 1 <= score <= 10):
-                score, version = None, None
-            if wants_feedback and utf16_length(text + '\n\nBrain · ' + (
-                    'Unscored' if score is None else f'{score}/10')) <= limit:
+            if wants_feedback:
                 candidate = uuid.uuid4().hex
                 db.execute("""INSERT INTO brain_cards.cards
                     (id,bot,chat,personal,signal_id,delivery,attempt,shown,rule_version)
@@ -72,15 +88,14 @@ def prepare(store, token, chat, personal, sid, receipt, text, limit):
         raise
     except Exception:
         key = None
-    label = 'Unscored' if score is None else f'{score}/10'
-    decorated = text + '\n\nBrain · ' + label
-    if utf16_length(decorated) > limit:
+    decorated, badge = decorate(text, score, limit, version == PROVISIONAL)
+    if badge and not key:
         return text, None, None, None
     return decorated, key, score, version
 
 
 def record(db, token, query):
-    match = re.fullmatch(r'br:([gb]):([a-f0-9]{32})', query.get('data', ''))
+    match = re.fullmatch(r'br:([gb]):(r?)([a-f0-9]{32})', query.get('data', ''))
     msg = query.get('message') or {}
     actor = (query.get('from') or {}).get('id')
     message = msg.get('message_id')
@@ -90,17 +105,24 @@ def record(db, token, query):
         return 'Unavailable'
     choice = 1 if match[1] == 'g' else -1
     bot = bot_key(token)
+    card, revision = match[3], None
+    if match[2]:
+        revision = match[3]
+        target = db.execute("SELECT card FROM brain_cards.revisions WHERE id=%s",(revision,)).fetchone()
+        if not target:
+            return 'Unavailable'
+        card = target[0]
     row = db.execute("""SELECT d.accepted,d.message_id FROM brain_cards.cards c
         JOIN brain_cards.profiles p ON p.bot=c.bot AND p.actor=%s AND p.enabled
         JOIN bot_runtime.telegram_delivery d ON d.id=c.delivery AND d.owner=c.attempt
         WHERE c.id=%s AND c.bot=%s AND c.chat=%s AND (c.personal IS NULL OR c.personal=p.actor)
           AND (d.accepted=1 OR d.locked_until>extract(epoch FROM clock_timestamp()))""",
-        (actor, match[2], bot, str(chat))).fetchone()
+        (actor, card, bot, str(chat))).fetchone()
     if not row or (row[0] and row[1] != message):
         return 'Unavailable'
-    inserted = db.execute("""INSERT INTO brain_cards.clicks(bot,callback,card,actor,message,choice)
-        VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING seq""",
-        (bot, query['id'], match[2], actor, message, choice)).fetchone()
+    inserted = db.execute("""INSERT INTO brain_cards.clicks(bot,callback,card,actor,message,choice,revision)
+        VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING seq""",
+        (bot, query['id'], card, actor, message, choice, revision)).fetchone()
     if not inserted:
         return 'Already received'
     if not row[0]:

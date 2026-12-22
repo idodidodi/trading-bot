@@ -289,26 +289,36 @@ class TelegramDestinationError(RuntimeError):
     """Telegram definitively rejected the destination; safe to use General."""
 
 
-def send_telegram(token, chat_id, text, silent=False, source_identity=None, dismissal_user_id=None, dismissal_actions=None, photo=None, rating_id=None):
+def send_telegram(token, chat_id, text, silent=False, source_identity=None, dismissal_user_id=None, dismissal_actions=None, photo=None, rating_id=None, rating_status=None):
     from telegram_delivery import footer
     from telegram_formatting import presentation
     text = footer(text, source_identity)
-    text, entities = presentation(text)
-    rating_key = None
+    text, entities = presentation(text, 1024 if rating_id and photo is not None else 4096)
+    rating_key = badge = None
+    if rating_status and source_identity and '_receipt' in source_identity:
+        source_identity.update(brain_status=rating_status)
     if rating_id and source_identity and '_receipt' in source_identity:
         import brain_cards
+        original = text
         text, rating_key, shown, rule_version = brain_cards.prepare(Store(), token, chat_id, dismissal_user_id,
             rating_id, source_identity['_receipt'], text, 1024 if photo is not None else 4096)
-        source_identity.update(brain_score=shown, brain_signal_id=rating_id, brain_rule_version=rule_version)
+        status = 'pending' if rule_version == brain_cards.PROVISIONAL else 'scored'
+        if original == text:
+            if rating_key:
+                badge = '5/10 …' if status == 'pending' else f'{shown}/10'
+            else:
+                status = 'undecorated'
+        source_identity.update(brain_score=shown, brain_signal_id=rating_id,
+                               brain_rule_version=rule_version, brain_status=status)
     from telegram_checklist import enabled, prepare, keyboard, bind
-    checklist_key = prepare(Store(), token, text, entities, rating_key=rating_key, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
+    checklist_key = prepare(Store(), token, text, entities, rating_key=rating_key, rating_badge=badge, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
     dismissal = None
     if dismissal_user_id is not None:
         from telegram_personal import prepare_message
         dismissal = prepare_message(Store(), token, chat_id, text, entities, dismissal_user_id, **({"caption": True} if photo is not None else {}))
         if dismissal_actions:dismissal.extra_keyboard=list(dismissal_actions)
         if rating_key:
-            dismissal.extra_keyboard.extend(brain_cards.buttons(rating_key))
+            dismissal.extra_keyboard.extend(brain_cards.buttons(rating_key, badge))
     payload = {'chat_id': chat_id, 'text': text, 'entities': entities,
                'disable_notification': silent}
     if checklist_key:
@@ -316,7 +326,16 @@ def send_telegram(token, chat_id, text, silent=False, source_identity=None, dism
     if dismissal:
         payload['reply_markup'] = dismissal.keyboard()
     if rating_key and not dismissal:
-        payload.setdefault('reply_markup', {'inline_keyboard': []})['inline_keyboard'].extend(brain_cards.buttons(rating_key))
+        payload.setdefault('reply_markup', {'inline_keyboard': []})['inline_keyboard'].extend(brain_cards.buttons(rating_key, badge))
+    if rating_key and rule_version == brain_cards.PROVISIONAL and os.getenv('BRAIN_LATE_SCORES') == '1':
+        control = (f'cl:done:{checklist_key}' if checklist_key else
+                   f'dismiss:done:{dismissal.key}' if dismissal else 'plain')
+        snapshot = None
+        if control == 'plain':
+            snapshot = (dict(caption=text,caption_entities=entities) if photo is not None
+                        else dict(text=text,entities=entities))
+            snapshot['_rating_badge'] = badge
+        source_identity['_late'] = (rating_key, control, snapshot)
     if photo is not None:
         from pinbar_chart import photo_request
         req = photo_request(token, payload, photo)
@@ -692,6 +711,10 @@ def main():
     from telegram_checklist import worker as checklist_worker
     threading.Thread(target=resilient_worker(checklist_worker, 'telegram-checklist'),
                      args=(store, token, dry_run, stop), name='telegram-checklist', daemon=True).start()
+    if token and os.getenv('BRAIN_LATE_SCORES') == '1':
+        from brain_refresh import worker as refresh_worker
+        threading.Thread(target=resilient_worker(refresh_worker, 'brain-refresh'),
+                         args=(store, token, dry_run, stop), name='brain-refresh', daemon=True).start()
     from market_summary import worker as summary_worker
     summary_thread = threading.Thread(target=resilient_worker(summary_worker, 'summary'), args=(store, stop), name='market-summary', daemon=True)
     summary_thread.start()

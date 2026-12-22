@@ -1,10 +1,11 @@
 # Telegram alert logic — canonical reference
 
-## Numeric score cards and private votes — last reviewed 2026-12-21
+## Numeric score cards and private votes — last reviewed 2026-12-22
 
-Local candidate only. Neither switch is enabled by default. No production
-activation or live bot test has occurred. The scanner, order services and
-routing rules do not consume votes or scores.
+All three switches default off. Production on December 22 recorded scored and
+Unscored cards and ran the daily timer. No live test alert or vote was sent.
+The provisional score, late edit and recovery changes below are local only. Scores and feedback
+do not control signal qualification, routing or orders.
 
 * With BRAIN_SIGNAL_CARDS=1, telegram_routing.deliver_routed wraps the existing
   sender for standard pin-bars notifications and RSI divergence alerts.
@@ -14,17 +15,41 @@ routing rules do not consume votes or scores.
   Other event types keep their original presentation.
 * telegram_delivery.deliver carries the reservation and attempt to
   platform_app.send_telegram. brain_cards.prepare reads the committed
-  decision through cloud/brain-cards.sql, appending the numeric score or
-  Unscored to text and photo captions. A missing decision, including a race
-  with the scorer, is never assigned 5. The delivered activity row captures
-  the signal, score and rule version. No retrospective edit, backfill, extra
-  send or wait for a pending decision. If the original text leaves insufficient
-  space for the added line, keep it intact without feedback controls. If
-  identity resolution fails, preserve the original send.
+  decision through cloud/brain-cards.sql. For supported signals with a stable
+  ID and no committed decision, show provisional 5/10 … immediately and store
+  pending-5-v1. A confirmed 5/10 has the actual policy version. Keep both
+  separate from historical Unscored cards. Delivery records capture only
+  the initial score and version. Never wait for the scorer or retransmit.
+* Local candidate only. For rated photos telegram_formatting.presentation
+  skips optional spacing if needed to fit 1024 UTF-16 units. brain_cards.decorate
+  tries shorter labels before using the existing feedback buttons for the
+  label at capacity. Preserve signal content and entities. If no button can
+  be persisted and no label fits, record undecorated. Record unsupported
+  for known BB, trend, RSI-PB and MA cross notifications, unknown for an
+  unresolved supported ID. Neither case adds a rating or feedback controls.
+  Unrelated messages have no inferred score status.
+* BRAIN_LATE_SCORES=1 requires both other switches. telegram_delivery.deliver
+  queues only new provisional feedback cards with an accepted message ID.
+  Queue failure is logged and isolated by a savepoint. No historical replay.
+  platform_app.main starts one brain_refresh.worker in the existing process,
+  respecting dry-run and ownership checks. Each job is due after two seconds.
+  Check at most one job per second, polling every two seconds when idle.
+  Lease for 60 seconds and retry missing scores, busy controls and transient
+  errors after 4, 8, 16 then 30 seconds. Respect Telegram retry_after on 429.
+  Stop after 24 attempts or ten minutes, or on permanent rejection. An
+  expired job leaves the provisional score visible. No follow-up send.
+* brain_refresh.refresh uses the existing Telegram editor. It freezes
+  a revision and a distinct button identity before an edit. It checks the
+  exact receipt, bot, chat and message. Use the original control under the
+  same row lock as dismissal or a saved snapshot for feedback-only cards. Skip busy, collapsed, pending, deleted, completed or stale
+  cards. Retry after Undo only if active. Preserve entities, other actions
+  and the updated Undo snapshot. An edit intent alone proves no display.
+  The original delivery log stays immutable. Each click binds to its own
+  presentation through clicks.revision, including delayed callbacks.
 * BRAIN_CARD_FEEDBACK=1 additionally enables inline Good and Bad callbacks
   alongside existing controls. The existing telegram_checklist._worker is
   the only reader, including with feedback alone. Done/Undo restore the
-  original score and markup via telegram_checklist.handle or
+  saved score and markup via telegram_checklist.handle or
   telegram_personal.bind_message and telegram_dismissal.DismissibleMessage.
   A vote acknowledges the clicking user privately, without editing a card.
 * brain_cards.record checks bot, authorized profile, chat, personal recipient,
@@ -32,12 +57,20 @@ routing rules do not consume votes or scores.
   telegram_delivery records the exact accepted message. Unconfirmed attempts
   cannot bind to retries. Retain delivery receipts with feedback history.
   Duplicate callback IDs are ignored. brain_cards.vote_changes retains
-  meaningful changes and current_votes selects the latest per bot, actor and
-  logical signal across copies. No emoji reaction handling or score weighting.
+  choice flips and new numeric evidence (score or version) even for the
+  same choice. An Unscored or provisional repeat cannot replace confirmed evidence. Raw clicks
+  retain individual card IDs. current_votes selects one judgment per bot,
+  actor and logical signal across copies. No emoji reaction handling or score weighting.
 * brain_daily.py and scripts/brain-daily.timer prepare the previous Israel
   calendar day's private per-profile brain_cards.daily report at 07:00 Israel.
-  Last changed vote per signal counts. Subjective Good at 1–4 or Bad at 6–10
-  yields review candidates only. Agreement, neutral 5, absent scores and no
+  The local job requires an explicit verified profiles.activated_at for each
+  enabled profile, including upgrades. It fills every missing completed Israel
+  day since that instant, records the exact interval and never replaces a row.
+  Without a change or a receipt-bound card created for the profile or shared
+  bot that day, coverage is unavailable. With card evidence, no votes means
+  zero recorded changes, not proof of continuous listener uptime. Only the
+  last meaningful judgment per signal per day counts. Subjective Good at 1–4 or Bad at 6–10
+  yields review candidates only. Agreement, confirmed 5, provisional 5, absent scores and no
   votes are distinct. These bands never gate trades. No group messages or
   automatic learning. Any rule change needs explicit approval, a new version
   and prospective application.

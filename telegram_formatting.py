@@ -6,7 +6,7 @@ def utf16_length(text):
     return len(text.encode('utf-16-le')) // 2
 
 
-def presentation(text):
+def presentation(text, limit=4096):
     """Return spaced text and native entities, without parsing user content.
 
     Quote timestamps stay attached to prices. Footnotes form a quiet final
@@ -25,7 +25,7 @@ def presentation(text):
         previous_note = note
     display = '\n'.join(spaced)
     # Never make an otherwise deliverable message too long just for spacing.
-    if utf16_length(display) > 4096:
+    if utf16_length(display) > limit:
         display = text
 
     entities = []

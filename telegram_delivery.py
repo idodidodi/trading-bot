@@ -65,11 +65,24 @@ def deliver(store, token, chat, text, event_id, send, silent=False):
             identity['_receipt'] = (key, owner)
         message_id = send(token,chat,text,silent=silent,source_identity=identity)
         identity.pop('_receipt', None)
+        late = identity.pop('_late', None)
         # Do not send again when this COMMIT reply is lost: next cycle reads outcome.
         with store.connect() as db:
             updated = db.execute("UPDATE telegram_delivery SET accepted=1,message_id=%s,outcome='sent',locked_until=0 WHERE id=%s AND owner=%s RETURNING id", (message_id,key,owner)).fetchone()
             if not updated:
                 raise DeliveryPending('Delivery ownership changed; review required')
+            if late and message_id:
+                # A queue error must never roll back a successful delivery receipt.
+                try:
+                    from psycopg.types.json import Jsonb
+                    with db.transaction():
+                        db.execute("SET LOCAL lock_timeout='200ms'")
+                        db.execute("""INSERT INTO brain_cards.refresh_jobs(card,control,snapshot)
+                            VALUES(%s,%s,%s) ON CONFLICT DO NOTHING""",
+                            (late[0],late[1],Jsonb(late[2]) if late[2] else None))
+                        db.execute("SET LOCAL lock_timeout=DEFAULT")
+                except Exception:
+                    identity['brain_refresh'] = 'queue unavailable'
             db.execute('INSERT INTO activity_log(occurred,event,details) VALUES(extract(epoch FROM clock_timestamp()),%s,%s)',
                 ('telegram-delivered', json.dumps(dict(identity, message_id=message_id,
                     chat_id=str(chat), delivery_id=key, event_id=event_id, original_text=text))))
