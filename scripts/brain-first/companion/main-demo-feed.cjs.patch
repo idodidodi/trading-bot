@@ -1,0 +1,25 @@
+--- a/companion/main-demo-feed.cjs
++++ b/companion/main-demo-feed.cjs
+@@ -14,11 +14,12 @@
+ const plan=Object.freeze({sl:0.5,tp:0.5,closePct:100,trigger:0,trail:0});
+ async function read(){
+- const {stdout}=require('./execution-host.cjs').linux?await require('./execution-host.cjs').readFeed(null,14000,524288): await run('/usr/bin/ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
++ const script=require('./brain-feed.cjs').script('direct');
++ const {stdout}=require('./execution-host.cjs').linux?await require('./execution-host.cjs').readFeed(script,14000,524288): await run('/usr/bin/ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+   '-o','ConnectTimeout=6','trading-linux',
+-  'cd /home/ido/apps/trading-bot-postgres && .venv/bin/python -B main_demo_followups.py'],
++   "cd /home/ido/apps/trading-bot-postgres && .venv/bin/python -B -c '"+script.replace(/'/g,"'\\''")+"'"],
+   {timeout:14000,maxBuffer:512*1024});
+  const rows=JSON.parse(stdout);
+  if(!Array.isArray(rows)||rows.length>=128)throw Error('Incomplete main demo feed');
+- return rows;
++ return require('./brain-entry.cjs').receive(rows);
+ }
+ function pinEvidence(p,t,direction){
+@@ -59,5 +60,5 @@
+  // Preserve existing IDs so adding a strategy cannot replay a previous follow-up.
+  const id=[route,source,t,direction].join(':')+(pb?':rsi-pb':'');
+- return {id,route,kind,strategy,direction,occurredAt:t,parents,
++ return {id,route,kind,strategy,direction,occurredAt:t,parents,...(row.approval?{approval:row.approval}:{}),
+   parentFrames:[...new Set(parents.map(p=>p.payload.frame))],
+   parent:{asset:{symbol:source,provider:'kraken',market:'crypto'}}};

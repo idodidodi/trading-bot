@@ -1,0 +1,10 @@
+--- a/scanner/candle_strategy.py
++++ b/scanner/candle_strategy.py
+@@ -55,4 +55,7 @@
+                 from pinbar_chart import snapshot
+                 signal['chart_candles'] = snapshot(candles, signal['candle_at'])
++            if engine.STRATEGY == 'pin-bars':
++                from classic_trend import snapshot as trend_snapshot
++                signal['classic_trend'] = trend_snapshot(candles, signal['confirmed_at'])
+             identity = [feed, timeframe, signal['direction'], signal['candle_at']]
+             key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()

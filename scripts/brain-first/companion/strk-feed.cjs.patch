@@ -1,0 +1,38 @@
+--- a/companion/strk-feed.cjs
++++ b/companion/strk-feed.cjs
+@@ -3,21 +3,6 @@
+ const execFile=promisify(require('node:child_process').execFile);
+ const STRATEGY='strk-volume-v1', CHAT='-5420465324';
+-const script=`import psycopg,json
+-with psycopg.connect('dbname=trading_runtime',options='-c search_path=bot_runtime,pg_catalog -c default_transaction_read_only=on -c statement_timeout=7000') as db:
+- rows=db.execute("""WITH recent AS MATERIALIZED (
+- SELECT details FROM activity_log WHERE event='telegram-delivered'
+- AND occurred>extract(epoch from now())-360), valid AS (
+- SELECT id,payload FROM strk_volume_signals
+- WHERE status='sent' AND created_at>now()-interval '6 minutes'
+- AND (payload->>'expires_at')::bigint>extract(epoch from clock_timestamp()))
+- SELECT v.id,v.payload,logs.d->>'chat_id',logs.d->>'message_id',logs.d->>'event_id'
+- FROM valid v JOIN (SELECT details::jsonb d FROM recent) logs
+- ON logs.d->>'event_id'=v.id AND logs.d->>'chat_id'='-5420465324'
+- JOIN telegram_delivery j ON j.id=logs.d->>'delivery_id'
+- AND j.accepted=1 AND j.outcome='sent' AND j.message_id::text=logs.d->>'message_id'
+- LIMIT 2""").fetchall()
+- print(json.dumps([dict(zip(['id','payload','chat','message','event'],r)) for r in rows]))
+-`;
+ async function readFeed(){
++ const script=require('./brain-feed.cjs').script('volume');
+  const cmd="/home/ido/apps/trading-bot-postgres/.venv/bin/python -B -c '"+script.replace(/'/g,"'\\''")+"'";
+  let rows;
+@@ -27,4 +12,5 @@
+  }catch{throw Error('STRK delivery ledger unavailable');}
+  if(!Array.isArray(rows)||rows.length>1)throw Error('Ambiguous STRK delivery');
++ await require('./brain-entry.cjs').receive(rows);
+  return rows[0];
+ }
+@@ -35,5 +21,5 @@
+     p.side!=='long'||p.timeframe!=='1h'||!Number.isSafeInteger(p.hour_start)||
+     p.hour_start%3600||![600,900].includes(p.checkpoint-p.hour_start)||
+-    p.expires_at!==p.checkpoint+300||p.hour_end!==p.hour_start+3600||
++    ![300,600].includes(p.expires_at-p.checkpoint)||p.hour_end!==p.hour_start+3600||
+     !Number.isSafeInteger(since)||p.checkpoint*1000<since||p.checkpoint*1000>now||
+     now>=p.expires_at*1000)throw Error('Invalid, expired or preactivation STRK signal');

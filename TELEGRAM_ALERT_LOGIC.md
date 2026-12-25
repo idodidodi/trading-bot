@@ -1,5 +1,49 @@
 # Telegram alert logic — canonical reference
 
+## Brain delivery and crypto follow-ups — last reviewed 2026-12-25
+
+Local candidate only. The Linux changes below refer to the hash-pinned modules
+in `scripts/brain-first/manifest.json` and supersede older behavior only after
+deployment. No new Telegram recipients or trade eligibility are introduced.
+
+* `scanner/scanner.py` prioritizes the twelve private contracts, then crypto,
+  with hourly and four-hour frames first where named-candle ordering permits.
+  Stock reports and momentum run after the market and follow-up checks.
+  Provider pacing, daily-only SMA crosses and the twelve exclusions below stay in force.
+* `scanner/crypto_watch.py`, `alert_followups.py` and `main_demo_followups.py`
+  freeze Wilder ATR(14) from up to 140 contiguous five-minute true ranges
+  ending at the parent close. Missing history pauses the watch. After that close,
+  a completed five-minute bar touching one ATR against the parent reference
+  cancels a crypto RSI or pin-bar watch, including a bar touching both limits.
+  This replaces adverse percentage and wick invalidation. A same-direction
+  RSI(3) divergence or favorable 0.5% touch triggers once. Existing grouping
+  and IDs remain. The private feed cannot send Telegram messages. Existing
+  authorized groups retain their own routing and delivery receipts. Noncrypto
+  follow-ups retain their earlier limits.
+* `scanner/candle_strategy.py` and `classic_trend.py` save alternating swings
+  confirmed by two closed bars on each side on the standard pin bar's frame.
+  `brain/numeric.py` starts at 5. Rising highs and lows favor longs, falling
+  highs and lows favor shorts. Aligned adds one and opposing subtracts one.
+  A breached last protective swing, mixed, equal or insufficient structure
+  is neutral. Opposing structure overrides RSI pairing and bonuses do not stack.
+  Wyckoff display annotations may remain. Existing decisions are never rescored.
+  The idle poll is 0.5 seconds. A structural RSI pivot invalidation alone
+  does not revoke the frozen parent score.
+* `brain/companion_feed.py`, `entry_scores.py`, `companion_history.py` and
+  `delivery.py` separate scored scanner observations from actionable signals.
+  Pending decisions stay upstream. Existing thresholds, risk limits and
+  Telegram delivery prerequisites still apply. The ten-minute entry clock
+  starts at the triggering close or volume checkpoint. New STRK volume
+  events in `scanner/strk_volume.py` expire after ten minutes. Existing
+  five-minute expirations remain binding. The one-minute publication window,
+  once-per-hour identity, Telegram destination and volume rules are unchanged.
+* Linux Companion's `brain-feed.cjs`, `brain-entry.cjs`, `brain_entry.py`,
+  demo, STRK and group feeds require an exact approval, receipt and recheck
+  before one atomic use for an automated demo or paper entry. The explicit
+  manual challenge test is separate. Linux `signals.cjs` blocks legacy
+  automatic subscriptions and local detection. Historical rows, untriggered
+  watches and observations cannot authorize entries.
+
 ## Kraken perpetuals in Companion — last reviewed 2026-12-21
 
 Prepared for the existing Linux worker, pending production verification.

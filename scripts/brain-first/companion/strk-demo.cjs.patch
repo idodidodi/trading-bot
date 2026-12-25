@@ -1,0 +1,8 @@
+--- a/companion/strk-demo.cjs
++++ b/companion/strk-demo.cjs
+@@ -118,4 +118,5 @@
+    a.quote={equity,bid:quote?.bid1Price,ask:quote?.ask1Price,time:start,capPercent:5};
+    a.request=orderPlan(market,quote,equity,s);
++   await require('./brain-entry.cjs').verify(this,row,a,true);
+    this.allowed(row);
+    if(Date.now()-start>5000)throw Error('Stale quote');

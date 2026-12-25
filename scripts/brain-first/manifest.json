@@ -1,0 +1,94 @@
+{
+  "brain/companion_feed.py": {
+    "before": null,
+    "after": "bf2a967d10107d9b354f1638800b0c7cd4b72d217e92e9b80ba9ac27b4f3d2e6"
+  },
+  "brain/companion_history.py": {
+    "before": null,
+    "after": "4c993e8c6206bec5a6ff6762e9fcad001c6e623542c7836d7d2b08184c813a5d"
+  },
+  "brain/delivery.py": {
+    "before": null,
+    "after": "839c1a2c15ee61782e7426e4461b16a7c3f820ae4dc0ea1ed296d845ad5ff67b"
+  },
+  "brain/entry_scores.py": {
+    "before": null,
+    "after": "9296b69305d0e9126857050c68dc1574b82a46ae339c4b75526dea91e1cf434c"
+  },
+  "brain/numeric.py": {
+    "before": "219aa1acb1d3678079e9600152016c6694fd99557bff7514ddf083d6819bde97",
+    "after": "43097124af9bbdaba05a4caabd1fd0f31180c8b0c801301da3ef19aaa3ad7977"
+  },
+  "companion/brain-entry.cjs": {
+    "before": "9a5662528d9114e8e27ce4b4d5f45c3d1e395986e9df79aecdd183a415a74a6e",
+    "after": "bae5dd6e24dea5eb4e0c9337428b172d38a785baf88f79784ecfc614783c2b8b"
+  },
+  "companion/brain-feed.cjs": {
+    "before": null,
+    "after": "02568a9009a255a08a8d5af06cdcc6270a11f7849a9706d1bec733098361a4e0"
+  },
+  "companion/brain_entry.py": {
+    "before": "d15b653ff291cf30787c14a61c8c5a30466531e326c87cb45d7df5e60fb8b4e1",
+    "after": "ee6ea303006e361f6d72e2c0c1247dc98aab43a31e61061b7d1064e805dd325a"
+  },
+  "companion/demo-trading.cjs": {
+    "before": "591137c8da29919c9e40fd72334d51ed0b5407e10fbb8c2ec1ee0e8cdea9fb0b",
+    "after": "2fd58d895c55ee24482d86ccd5cea333685ea5f743e28a85ce9bf475a96706db"
+  },
+  "companion/execution-host.cjs": {
+    "before": "2ed048b9e17d1c9260d18e42c8df2fcb226da1d6ffad61510ec3f0610743bf95",
+    "after": "cb6552cd126785c863d465b219a5254acd2e499e715f07148086200559aaeda9"
+  },
+  "companion/followup-feed.cjs": {
+    "before": "538df2997881f3dd3708a0726b01e67fe528fd30a31040f2cedea93698cfe90a",
+    "after": "b00e111e5d7fefc9ec7ff83842581007acb5dc6c04d22cd977b93450b28daae3"
+  },
+  "companion/main-demo-feed.cjs": {
+    "before": "532adf83980a0334c141e59d0968a605a8f193a4a3f35efaee76a9022ad4b549",
+    "after": "2ef520b6993c900c0fecb8b5417034fa1e07b90c88898be350b02b091d04d55b"
+  },
+  "companion/signal-log.cjs": {
+    "before": "a5602480a727e659ebb9d4d980feae35b690b045fd5e59c18044a6042af8a18a",
+    "after": "2a892d994d5159c3750d59415444ee25b6a1209f89e98edd3be6e9ac24c71089"
+  },
+  "companion/signals.cjs": {
+    "before": "987c0e606c13980f7150cb2af4986842242c3aed9b2d69b19f88f32e58d599ee",
+    "after": "16f28cfe59d723971acca5c5471d7349f661bd7e07a2f0f642c2b9a5118219bc"
+  },
+  "companion/strk-demo.cjs": {
+    "before": "98f6952b0ea88eb709de8d619017efb83d88a6f58c8064719064647bb1f0fe1e",
+    "after": "1075220bd1de5f587efe80833b9f1f69a4e7a76d5529b63c9e4a3f03271ed6c0"
+  },
+  "companion/strk-feed.cjs": {
+    "before": "855edb1c86aaf45bf3d0df381e401638be91884f815ae902052fc2e52b7fa28d",
+    "after": "c0999e699bcff6d5ff5a6e66b9fa9ee29fa94f752beac8e8d516a379b1e333ad"
+  },
+  "scanner/alert_followups.py": {
+    "before": "aec156cf4ef407dd12d851f77021cf91b23d7ed6cf6f65ffdb2804d166ba9e4f",
+    "after": "80f9b30aa94ea6791aff1e79b883bd2c8342b2e642fc213dc44627d8ac631c19"
+  },
+  "scanner/candle_strategy.py": {
+    "before": "aaf88bc3bac72c4dbb7e58b866e603dbd0012c8f678221bb3faf61f5af3eb0e1",
+    "after": "0af74b521f871e82dffa522096e3daab05c98fc2ac943a5cb7bd39c2eb42433d"
+  },
+  "scanner/classic_trend.py": {
+    "before": null,
+    "after": "83b7522b6f833d22330d1bd5bb8bbad4a8ff0caf2d0ba444ec6fb8a866750a17"
+  },
+  "scanner/crypto_watch.py": {
+    "before": null,
+    "after": "e44d80c34afd921c936ae7a0454ec142077fa3994c44c5109258904926a8b95d"
+  },
+  "scanner/main_demo_followups.py": {
+    "before": "effde3eea17ead8b3e6a7e42e4a87cc1113fa7785ce158c65f9a69f250d16869",
+    "after": "a02f6ba36b3ea363927c9ea60ae2f31f98c8497262d44d8ac650a03d420c320e"
+  },
+  "scanner/scanner.py": {
+    "before": "50d8b21055355e5d1b676a75fc0bf9566a3c164c076d3ec26248aad278ae6d7a",
+    "after": "be5672a0c1797f43cb035a140016cc784d74747abcae974aaf16441930912d66"
+  },
+  "scanner/strk_volume.py": {
+    "before": "c4b1edabbfe9b79e5271bba8967b835a4a18c61375758036f30c97e29bd140b0",
+    "after": "c64648afa7f16584bdda635591384585d796752edb5ca255e4860c1952b9daa1"
+  }
+}

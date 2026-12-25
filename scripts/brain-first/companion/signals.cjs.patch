@@ -1,0 +1,14 @@
+--- a/companion/signals.cjs
++++ b/companion/signals.cjs
+@@ -17,4 +17,5 @@
+ }
+ function register(store,pairs,secrets,a,now=Date.now()){
++  if(require('./execution-host.cjs').linux)throw Error('Linux Companion only accepts Brain signals');
+   const pair=pairs[a.pair],chat=chatId(a.chat);
+   if(!pair)throw Error('Load and select a verified Kraken asset first');
+@@ -30,4 +31,5 @@
+ const symbol=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ async function monitorSignals(store,api,secrets,now=Date.now()){
++  if(require('./execution-host.cjs').linux)return;
+   if(store.data.settings.pauseMode==='all'||!store.data.subscriptions.length)return;
+   let serviceError;

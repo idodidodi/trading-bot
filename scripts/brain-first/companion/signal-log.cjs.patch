@@ -1,0 +1,65 @@
+--- a/companion/signal-log.cjs
++++ b/companion/signal-log.cjs
+@@ -1,50 +1,13 @@
+ 'use strict';
+ const run=require('node:util').promisify(require('node:child_process').execFile);
+-const script=`import psycopg,json
+-with psycopg.connect('dbname=trading_runtime',options='-c search_path=bot_runtime,pg_catalog -c default_transaction_read_only=on -c statement_timeout=8000') as db:
+- db.execute('set transaction isolation level repeatable read')
+- start=int(db.execute("select extract(epoch from now()-interval '30 days')*1000").fetchone()[0])
+- routes=db.execute("""select r.symbol,r.since_ms,r.pb_since_ms,s.cursor_ms
+- from main_demo_routes r left join main_demo_state s using(symbol,since_ms) where r.enabled""").fetchall()
+- assets=db.execute("""select a->>'symbol',a->'scan_strategies',revision=applied_revision,a->>'companion_log_only'='true'
+- from managed_config,jsonb_array_elements(payload::jsonb->'assets') a
+- where a->>'provider'='kraken' and a->>'enabled'='true'""").fetchall()
+- sources=['kraken:Kraken:'+s for s,_,_,private in assets if private]
+- regular=db.execute("""with latest as (
+-   select distinct on(signal_id) payload from signal_events
+-   where published_at >= %s and payload->>'origin'='live'
+-     and payload#>>'{instrument,source}'=any(%s::text[])
+-     and (payload->>'occurred_at')::bigint >= %s
+-   order by signal_id,cursor desc
+- )
+- select split_part(payload#>>'{instrument,source}',':',3),
+-        (payload->>'occurred_at')::bigint,payload->>'direction',payload->>'strategy',
+-        payload->>'timeframe',payload->>'kind',payload#>>'{evidence,signal_status}',payload->>'signal_id'
+- from latest order by 2 desc""",(start,sources,start)).fetchall() if sources else []
+- # Read only already selected observation identities. A missing extension leaves
+- # history intact. Do not add observations, join by price, or touch order inputs.
+- if regular:
+-  try:
+-   with db.transaction():
+-    if db.execute("select to_regprocedure('brain_cards.machine(text)')").fetchone()[0]:
+-     allowed=[r[-1] for r in regular if r[-1]]
+-     scores=dict(db.execute("select sid,(brain_cards.machine(sid)->>'score')::int from unnest(%s::text[]) ids(sid)",(allowed,)))
+-     regular=[(*r,scores.get(r[-1])) for r in regular]
+-  except psycopg.Error:
+-   pass
+- groups=db.execute('select kind,chat from alert_followup_routes where enabled').fetchall()
+- direct=db.execute("""select symbol,close_ms,direction,kind,parents from main_demo_events where close_ms>=%s
+- union all select symbol,close_ms,direction,strategy,parents from main_demo_pb_events where close_ms>=%s""",(start,start)).fetchall()
+- tracks=db.execute("""select payload->'asset'->>'symbol',cursor_at,direction,kind,payload->>'timeframe',
+- (payload->>'parent_at')::bigint,status,event,chat,reason
+- from alert_followup_tracks where cursor_at>=%s and payload->'asset'->>'provider'='kraken'""",(start,)).fetchall()
+- volume=db.execute("""select id,(payload->>'checkpoint')::bigint*1000,status from strk_volume_signals
+- where created_at>=now()-interval '30 days'""").fetchall()
+- print(json.dumps(dict(regular=regular,routes=routes,assets=assets,groups=groups,direct=direct,tracks=tracks,volume=volume)))
++const script=`import sys,json
++sys.path.insert(0,'/opt/brain-numeric')
++from brain.companion_history import history
++print(json.dumps(history()))
+ `;
+ async function read(){
+  const cmd="/home/ido/apps/trading-bot-postgres/.venv/bin/python -B -c '"+script.replace(/'/g,"'\\''")+"'";
+  const result=require('./execution-host.cjs').linux?await require('./execution-host.cjs').readFeed(script,25000): await run('/usr/bin/ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=6','trading-linux',cmd],{timeout:25000,maxBuffer:8388608});
+- return JSON.parse(result.stdout);
++ return require('./brain-entry.cjs').receive(JSON.parse(result.stdout),true);
+ }
+ function report(raw,data,flags,groups,route){
+@@ -88,5 +51,5 @@
+   for(const p of parents){
+    const {frame,parent_at}=p.payload;
+-   add(asset,time,dir,label(p.kind),pb?frame:'5m',pb?'Standalone':'Follow-up','Direct',id,frame+' parent · '+new Date(parent_at).toLocaleString(),frame);
++   add(asset,time,dir,label(p.kind),pb?frame:'5m',pb?'Standalone':'Follow-up','Direct',id,(p.payload.trigger==='favorable-0.5'?'0.5% reached · ':'')+frame+' parent · '+new Date(parent_at).toLocaleString(),frame);
+   }
+  }

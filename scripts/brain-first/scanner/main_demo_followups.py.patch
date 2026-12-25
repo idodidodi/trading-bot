@@ -1,0 +1,35 @@
+--- a/scanner/main_demo_followups.py
++++ b/scanner/main_demo_followups.py
+@@ -8,5 +8,5 @@
+ import urllib.request
+
+-from alert_followups import cancellation
++import crypto_watch
+
+ RSI_ONLY = ('PF_ADAUSD', 'PF_BCHUSD', 'PF_DOTUSD', 'PF_ETHUSD', 'PF_ONDOUSD', 'PF_SUIUSD', 'PF_TAOUSD', 'PF_TIAUSD', 'PF_TRUMPUSD', 'PF_XAUTUSD')
+@@ -95,4 +95,9 @@
+     pending = [b for b in bars if b.end>cursor]
+     hits = divergences(bars[-(len(pending)+500):],'5m') if watches or parents else set()
++    # Include persisted watches from the previous release. Never substitute the
++    # current ATR when the original parent close is outside retained history.
++    for watch in watches + [w for group in parents.values() for w in group]:
++        if not crypto_watch.freeze(watch['payload'],bars):
++            watch['paused'] = 'Missing parent 5m ATR history'
+     active,events = advance(pending,watches,parents,hits)
+     for (t,_),matches in events.items():
+@@ -107,8 +112,13 @@
+         active = []
+         for w in watches:
+-            if cancellation(w,b):
++            if w.get('paused'):
++                active.append(w)
++                continue
++            move = crypto_watch.outcome(w,b)
++            if move == 'cancel':
+                 continue
+             key = (b.end,w['direction'])
+-            if key in hits:
++            if key in hits or move == 'favorable':
++                w['payload']['trigger'] = 'rsi-5m' if key in hits else 'favorable-0.5'
+                 events.setdefault(key,[]).append(w)
+             else:

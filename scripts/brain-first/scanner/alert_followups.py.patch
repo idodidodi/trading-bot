@@ -1,0 +1,74 @@
+--- a/scanner/alert_followups.py
++++ b/scanner/alert_followups.py
+@@ -1,4 +1,5 @@
+ """Durable 1h/4h parent watches; dedicated 5m RSI(3), no trading effects."""
+ import signal_volume
++import crypto_watch
+
+ import hashlib
+@@ -94,4 +95,6 @@
+     """Decimal comparisons preserve inclusive/exclusive exact percentage edges."""
+     p = track['payload']
++    if 'atr5' in p:
++        return 'Adverse 1 ATR (5m) reached' if crypto_watch.outcome(track,candle)=='cancel' else None
+     price = Decimal(str(p['reference']))
+     long = track['direction'] == 'bullish'
+@@ -127,4 +130,7 @@
+     cursor = track['cursor_at']
+     asset = track['payload']['asset']
++    payload = track['payload']
++    if asset.get('market')=='crypto' and not crypto_watch.freeze(payload,candles):
++        return dict(status='active', cursor_at=cursor, reason='Missing 5m ATR at parent close')
+     matches = {(s['confirmed_at'], s['direction']): s for s in divergences}
+     for candle in candles:
+@@ -136,4 +142,9 @@
+         if reason:
+             return dict(status='cancelled', cursor_at=candle.end, reason=reason)
++        if ('atr5' in payload and candle.end > payload['parent_at']
++                and crypto_watch.outcome(track,candle)=='favorable'):
++            return dict(status='triggered',cursor_at=candle.end,reason='Favorable 0.5% reached',
++                        signal=dict(direction=track['direction'],confirmed_at=candle.end,
++                                    candle_at=candle.start,price2=candle.close,trigger='favorable-0.5'))
+         if ready_ends is not None and candle.end not in ready_ends:
+             return dict(status='active', cursor_at=cursor, reason='Insufficient contiguous 5m history for RSI(3)')
+@@ -150,6 +161,7 @@
+     first = tracks[0]
+     name = 'Pinbar' if first['kind'] == 'pin-bars' else 'RSI'
++    basis = '5m favorable move ≥ 0.5%' if signal.get('trigger') else '5m RSI(3) divergence'
+     lines = [f"{signal['direction'].upper()} {name} Follow-up",
+-             f"{first['payload']['asset']['id']} · 5m RSI(3) divergence",
++             f"{first['payload']['asset']['id']} · {basis}",
+              f"Price: {signal['price2']:g} · {stamp(signal['confirmed_at'])}"]
+     ordered = sorted(tracks, key=lambda t: (t['payload']['parent_at'], t['payload']['timeframe']), reverse=True)
+@@ -160,4 +172,7 @@
+         boundary = (p['low'] if long else p['high']) if track['kind'] == 'pin-bars' else p['reference']*(.99 if long else 1.01)
+         mode = '5m close beyond' if track['kind'] == 'pin-bars' else 'price reaches'
++        if 'atr5' in p:
++            boundary = p['reference'] + (-1 if long else 1)*float(p['atr5'])
++            mode = '1 ATR (5m) at'
+         opened = stamp(p['parent_open_at']) if p.get('parent_open_at') is not None else 'unavailable'
+         lines += [f"Parent: {p['timeframe']} · Open: {opened} · Close: {stamp(p['parent_at'])} · Price: {p['reference']:g}",
+@@ -200,5 +215,8 @@
+             result = evaluate(track, candles, divergences, ready_ends) if route == (track['chat'], True) else dict(
+                 status='cancelled', cursor_at=track['cursor_at'], reason='Follow-up route disabled or changed')
+-            if result['status'] == 'active':
++            if 'atr5' in track['payload']:
++                db.execute('UPDATE alert_followup_tracks SET payload=payload || %s::jsonb WHERE id=%s',
++                           (json.dumps({'atr5':track['payload']['atr5'], 'trigger':result.get('signal',{}).get('trigger')}),track['id']))
++            if result['status'] == 'active' and track['payload']['asset'].get('market')!='crypto':
+                 # In-progress OHLC can cancel percentage watches, never a pinbar
+                 # wick-close watch or create a divergence. Never advance cursor.
+@@ -220,5 +238,5 @@
+             # Same 5m event combines all currently eligible 1h/4h parents.
+             key = PREFIX + identity([tracks[0]['source'], *group])
+-            trigger = members[0][1]
++            trigger = next((s for _,s in members if s.get('trigger')), members[0][1])
+             history = next(segment for segment in segments
+                            if segment and segment[0].start < trigger['confirmed_at'] <= segment[-1].end)
+@@ -236,5 +254,5 @@
+                     if delivery and str(delivery[0]).startswith('-100') and str(delivery[1]).isdigit():
+                         links[track['id']] = f'https://t.me/c/{delivery[0][4:]}/{delivery[1]}'
+-            text = message([t for t,s in members], members[0][1], links)
++            text = message([t for t,s in members], trigger, links)
+             db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING', (key,text))
+             db.execute('''INSERT INTO telegram_event_routes(event,market,strategy,chat,general)

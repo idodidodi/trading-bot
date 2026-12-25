@@ -1,0 +1,35 @@
+--- a/companion/brain_entry.py
++++ b/companion/brain_entry.py
+@@ -1,6 +1,5 @@
+-"""Read committed decisions only. Never use displayed or provisional scores."""
++"""Request Brain receipts and one-use approval checks on Linux."""
+ import json
+ import sys
+-import psycopg
+
+
+@@ -67,7 +66,20 @@
+
+ if __name__ == '__main__':
++    import os
+     sys.path.insert(0, '/opt/brain-numeric')
+-    with psycopg.connect('dbname=trading_runtime',
+-                         options='-c default_transaction_read_only=on -c statement_timeout=1500 -c search_path=pg_catalog') as conn:
+-        conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+-        print(json.dumps(decisions(conn, json.load(sys.stdin))))
++    from brain.delivery import connect, verify, receipt, observations
++    request = json.load(sys.stdin)
++    action = request['action']
++    with connect() as db:
++        if action in ('verify','consume'):
++            minimum = int(os.environ['COMPANION_BRAIN_MIN_SCORE'])
++            result = verify(db,request['signal'],minimum,action=='consume')
++        elif action in ('history','receive'):
++            if action == 'history':
++                observations(db, request['ids'], True)
++            else:
++                receipt(db, request['ids'])
++            result = dict(ok=True)
++        else:
++            raise ValueError('Unsupported action')
++    print(json.dumps(result))

@@ -1,0 +1,40 @@
+--- a/companion/brain-entry.cjs
++++ b/companion/brain-entry.cjs
+@@ -32,13 +32,29 @@
+  });
+ }
++async function receive(rows,history=false){
++ if(!host.linux)throw Error('Brain receipts require Linux');
++ const ids=history?rows.regular.map(r=>r[7]):rows.map(r=>r.approval?.id);
++ if(ids.length&&!(await lookup({action:history?'history':'receive',ids})).ok)throw Error('Brain receipt failed');
++ return rows;
++}
++function manual(engine,s){return engine.challenge?.manualTest===s&&s.kind==='manual-test';}
++async function verify(engine,s,a,consume=false){
++ if(!host.linux||manual(engine,s))return;
++ const result=await lookup({action:consume?'consume':'verify',signal:s});
++ if(!result.approval||result.error)throw Error('Brain approval rejected: '+(result.error||'unavailable'));
++ a.approvalId=result.approval;
++ if(consume)a.approvalUsedAt=Date.now();
++ return result.scores;
++}
+ async function check(engine,s,a){
+- if(engine.challenge)return;
++ if(manual(engine,s)||(!host.linux&&engine.challenge))return;
+  const setting=host.linux?process.env.COMPANION_BRAIN_MIN_SCORE:engine.testBrain?.minimum;
+- if(setting===undefined)return;
++ if(!host.linux&&setting===undefined)return;
+  if(!/^(?:[1-9]|10)$/.test(setting))throw Error('Invalid minimum score');
+  const minimum=Number(setting);
+  a.brain={minimum,checkedAt:Date.now()};
++ const approved=await verify(engine,s,a);
+  const query=request(s);
+- const rows=await (host.linux?lookup:engine.testBrain.lookup)(query);
++ const rows=host.linux?approved:await engine.testBrain.lookup(query);
+  if(!Array.isArray(rows)||rows.length!==(query.parents?.length??1)||
+    !rows.every(r=>r?.id&&Number.isInteger(r.score)&&r.score>=1&&r.score<=10&&r.version&&!r.version.startsWith('pending')))
+@@ -48,3 +64,3 @@
+  if(score<minimum)throw Error('Score '+score+'/10 below '+minimum+'/10');
+ }
+-module.exports={check,request};
++module.exports={check,request,receive,verify};

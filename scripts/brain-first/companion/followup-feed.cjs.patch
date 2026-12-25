@@ -1,0 +1,26 @@
+--- a/companion/followup-feed.cjs
++++ b/companion/followup-feed.cjs
+@@ -6,15 +6,5 @@
+ async function followups(since){
+  if(!Number.isSafeInteger(since)||since<0)throw Error('Invalid follow-up start time');
+- const script=`import psycopg,json
+-with psycopg.connect('dbname=trading_runtime',options='-c search_path=bot_runtime,pg_catalog') as db:
+- db.execute('SET TRANSACTION READ ONLY')
+- db.execute("SET LOCAL statement_timeout='10s'")
+- rows=db.execute("""SELECT t.id,t.kind,t.source,t.direction,t.payload,t.chat,t.cursor_at,t.event,n.text,
+- (SELECT jsonb_agg(a.details::jsonb) FROM activity_log a WHERE a.event='telegram-delivered' AND a.details::jsonb->>'event_id'='notification:'||t.event AND a.details::jsonb->>'chat_id'=t.chat)
+- FROM alert_followup_tracks t JOIN alert_followup_routes r ON r.kind=t.kind AND r.chat=t.chat AND r.enabled
+- LEFT JOIN notification_queue n ON n.id=t.event
+- WHERE t.status='triggered' AND t.cursor_at >= %s ORDER BY t.cursor_at,t.id LIMIT 2000""",(${since},)).fetchall()
+- print(json.dumps([dict(zip(('trackId','kind','source','direction','parent','chat','occurredAt','id','text','deliveries'),r)) for r in rows]))
+-`;
++ const script=require('./brain-feed.cjs').script('group',since);
+  let result;
+  try{result=require('./execution-host.cjs').linux?await require('./execution-host.cjs').readFeed(script,20000): await run('/usr/bin/ssh',['-o','BatchMode=yes','-o','ConnectTimeout=8','trading-linux','/home/ido/apps/trading-bot-postgres/.venv/bin/python','-c',"'"+script.replace(/'/g,"'\\''")+"'"],{timeout:20000,maxBuffer:8*1024*1024});}catch{throw Error('Follow-up feed unavailable: check Tailscale and trading-linux SSH');}
+@@ -25,5 +15,5 @@
+   else grouped.set(x.id,{...x,parents:[{trackId:x.trackId,...x.parent}]});
+  }
+- return [...grouped.values()];
++ return require('./brain-entry.cjs').receive([...grouped.values()]);
+ }
+ module.exports={followups,GROUPS};

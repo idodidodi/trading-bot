@@ -1,0 +1,59 @@
+--- a/scanner/scanner.py
++++ b/scanner/scanner.py
+@@ -163,5 +163,5 @@
+     reports_active = reports_enabled(config)
+     if reports_active:
+-        run_stock_reports(store, config, rules, now, stop)
++        report_config = config
+         stock_selection = None
+     else:
+@@ -170,13 +170,4 @@
+     config, selection = resolve(store, config, now)
+     config = rsi_pb.retain_pending(store, config, configured,combined_rules['version'])
+-    # Independent daily strategy: RSI rules and alert state remain separate.
+-    from momentum import scan as scan_momentum
+-    if run_momentum:
+-        try:
+-            scan_momentum(store, config, now, stop=stop)
+-        except (DatabaseError, *RETRYABLE):
+-            raise
+-        except Exception:
+-            store.log('Momentum scan failed', 'Daily strategy unavailable; check provider access and diagnostics')
+     if catchup:
+         # Recover the last monitored rotating feeds as well as today's picks.
+@@ -211,5 +202,11 @@
+     near_demand = near_snapshot(store) if not catchup else None
+     last_requests = {}
+-    for configured_asset in config['assets']:
++    # Keep provider pacing and one worker. Don't let reports or a momentum
++    # retry block time-sensitive Kraken parents on the same cycle.
++    ordered = config['assets']
++    if not catchup:
++        from companion_scans import log_only
++        ordered = sorted(ordered, key=lambda a: (not log_only(a), a.get('market') != 'crypto'))
++    for configured_asset in ordered:
+         if not configured_asset.get('enabled', True) or configured_asset['id'].replace('/','').upper()=='USDCNY':
+             continue
+@@ -232,4 +229,6 @@
+         if named_enabled:
+             scan_frames = ['daily', '4h', '1h'] + [f for f in scan_frames if f not in ('daily', '4h', '1h')]
++        if configured_asset.get('market') == 'crypto' and not catchup and not named_enabled:
++            scan_frames.sort(key=lambda f: f not in ('1h', '4h'))
+         for timeframe in scan_frames:
+             # Apply after subscription expansion, including during catch-up.
+@@ -467,4 +466,15 @@
+     from alert_followups import run_due as run_followups
+     coverage.extend(run_followups(store, rules, now, stop))
++    if reports_active:
++        run_stock_reports(store, report_config, rules, now, stop)
++    # Independent daily strategy: RSI rules and alert state remain separate.
++    from momentum import scan as scan_momentum
++    if run_momentum:
++        try:
++            scan_momentum(store, config, now, stop=stop)
++        except (DatabaseError, *RETRYABLE):
++            raise
++        except Exception:
++            store.log('Momentum scan failed', 'Daily strategy unavailable; check provider access and diagnostics')
+     from version_info import local_versions
+     from runtime_env import environment

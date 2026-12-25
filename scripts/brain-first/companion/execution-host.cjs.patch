@@ -1,0 +1,10 @@
+--- a/companion/execution-host.cjs
++++ b/companion/execution-host.cjs
+@@ -5,5 +5,6 @@
+  if(!linux)throw Error('Local feed unavailable');
+  const cwd='/home/ido/apps/trading-bot-postgres';
+- const args=script?['-B','-c',script]:['-B','main_demo_followups.py'];
++ if(!script)throw Error('Missing Brain feed');
++ const args=['-B','-c',script];
+  return require('node:util').promisify(require('node:child_process').execFile)(cwd+'/.venv/bin/python',args,{cwd,timeout,maxBuffer});
+ }

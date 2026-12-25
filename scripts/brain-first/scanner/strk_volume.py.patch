@@ -1,0 +1,9 @@
+--- a/scanner/strk_volume.py
++++ b/scanner/strk_volume.py
+@@ -86,5 +86,5 @@
+     return dict(strategy=STRATEGY, source=SOURCE, side='long', timeframe='1h',
+                 hour_start=hour, hour_end=hour+3600, checkpoint=checkpoint,
+-                expires_at=checkpoint+300, price=price, atr14=atr,
++                expires_at=checkpoint+600, price=price, atr14=atr,
+                 risk_fraction=.5*atr/price, volume=total, volume_avg_20=avg,
+                 volume_source='kraken:futures:trade', volume_type='provider',

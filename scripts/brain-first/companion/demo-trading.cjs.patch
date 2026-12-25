@@ -1,0 +1,10 @@
+--- a/companion/demo-trading.cjs
++++ b/companion/demo-trading.cjs
+@@ -106,4 +106,7 @@
+        Date.now()-s.occurredAt>600000||!a.request.stopLoss)throw Error('Main demo entry no longer authorized');
+    }else this.entryGuard?.(a.symbol,s);
++   await require('./brain-entry.cjs').verify(this,s,a,true);
++   if(entriesPaused(this.store.data.settings)||Date.now()-s.occurredAt>600000||
++      (!this.challenge&&(!c.enabled||!this.store.data.settings.bybitDemoExits)))throw Error('Entry paused or stale');
+    if(overflow){
+     if(!c.enabled||!this.store.data.settings.bybitDemoExits||entriesPaused(this.store.data.settings)||Date.now()-s.occurredAt>600000)throw Error('Entry no longer authorized');

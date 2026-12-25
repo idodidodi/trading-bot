@@ -1,0 +1,54 @@
+--- a/brain/numeric.py
++++ b/brain/numeric.py
+@@ -31,18 +31,18 @@
+
+ CANDIDATE_POLICY = Policy(window_ms=3_600_000, pin_then_rsi=1, rsi_then_pin=1, opposing_stage=1, aligned_stage=1)
+
+
+-RULE_VERSION = 'numeric-wyckoff-priority-v4'
++RULE_VERSION = 'numeric-swing-priority-v5'
+
+
+ def apply_stage(before, side, stage, policy):
+-    aligned = {'Markup': 'bullish', 'Markdown': 'bearish'}.get(stage)
++    aligned = {'Uptrend': 'bullish', 'Downtrend': 'bearish'}.get(stage)
+     if not 4 <= before <= 6 or not aligned:
+         return before, 'baseline'
+     if side == aligned:
+-        return min(10, before + policy.aligned_stage), 'aligned Wyckoff stage'
+-    return max(1, before - policy.opposing_stage), 'opposing Wyckoff stage'
++        return min(10, before + policy.aligned_stage), 'aligned classic trend'
++    return max(1, before - policy.opposing_stage), 'opposing classic trend'
+
+
+ def rate(strategy, side, parent, stage, policy):
+     if not isinstance(strategy, str) or not strategy or side not in ('bullish', 'bearish'):
+@@ -83,14 +83,14 @@
+                     direction=event['direction'], timeframe=event['timeframe'],
+                     confirmed_at=event['occurred_at'], candle_at=evidence['candle_at'])
+     if not isinstance(original, dict) or any(original.get(k) != v for k, v in expected.items()):
+         return 'mismatch', None
+-    value = original.get('wyckoff')
++    value = original.get('classic_trend')
+     if value is None:
+         return 'missing', None
+-    if (not isinstance(value, dict) or value.get('estimated') is not True
++    if (not isinstance(value, dict) or value.get('method') != 'swing-2-v1'
+             or value.get('as_of') != event['occurred_at']
+-            or value.get('stage') not in ('Markdown', 'Markup', 'Accumulation', 'Distribution', 'Unclear')):
++            or value.get('stage') not in ('Uptrend', 'Downtrend', 'Neutral')):
+         return 'invalid', None
+     return 'saved', value
+
+
+@@ -192,9 +192,9 @@
+             count = batch(db)
+             if args.command == 'once':
+                 return
+             if count < 500:
+-                time.sleep(5)
++                time.sleep(0.5)
+
+
+ if __name__ == '__main__':
+     main()
