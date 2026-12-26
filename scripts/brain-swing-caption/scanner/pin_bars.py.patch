@@ -1,0 +1,40 @@
+--- a/scanner/pin_bars.py
++++ b/scanner/pin_bars.py
+@@ -44,6 +44,29 @@
+     return view_strategy(store, page, page_size, engine=sys.modules[__name__])
+ 
+ 
++def _swing_label(signal):
++    """Read only the close-time snapshot accepted by Brain's frozen_stage."""
++    value = signal.get('classic_trend')
++    if (not isinstance(value, dict) or value.get('method') != 'swing-2-v1'
++            or value.get('as_of') != signal['confirmed_at']
++            or value.get('stage') not in ('Uptrend', 'Downtrend', 'Neutral')):
++        return 'Unavailable'
++    stage = value['stage']
++    if stage == 'Neutral':
++        return stage
++
++    # Optional detail can qualify the saved stage, never select or override it.
++    pairs = (value.get('highs'), value.get('lows'))
++    if all(isinstance(pair, (list, tuple)) and len(pair) == 2
++           and all(type(x) in (float, int) and math.isfinite(x) for x in pair)
++           for pair in pairs):
++        if stage == 'Uptrend' and all(a < b for a, b in pairs):
++            return 'Uptrend · HH/HL'
++        if stage == 'Downtrend' and all(a > b for a, b in pairs):
++            return 'Downtrend · LH/LL'
++    return stage
++
++
+ def message(signal):
+     from datetime import datetime
+     from zoneinfo import ZoneInfo
+@@ -52,6 +75,5 @@
+     provider = {'kraken': 'Kraken', 'twelvedata': 'Twelve Data', 'oanda': 'OANDA',
+                 'tiingo': 'Tiingo', 'alpaca': 'Alpaca', 'fmp': 'FMP',
+                 'yahoo': 'Yahoo', 'csv': 'CSV'}.get(provider_key.lower(), provider_key)
+-    from wyckoff_context import line
+     return (f"{signal['direction'].upper()} Pin-Bars\n{signal['symbol']} · {signal['timeframe']} · Price: {signal['close']}\n"
+-            f"Confirmed: {stamp}\n--------------------\nProvider: {provider}" + line(signal))
++            f"Confirmed: {stamp}\nTrend: {_swing_label(signal)}\n--------------------\nProvider: {provider}")

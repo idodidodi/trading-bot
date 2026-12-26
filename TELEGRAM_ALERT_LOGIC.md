@@ -1,9 +1,31 @@
 # Telegram alert logic — canonical reference
 
+## Standard Pin Bar Telegram trend — last reviewed 2026-12-26
+
+Local candidate only. Linux release `9f0255a` still prints the Wyckoff
+annotation on standard cards. The incremental patch in
+`scripts/brain-swing-caption/scanner/pin_bars.py.patch` changes only
+`pin_bars.message` and its presentation helper for new standard alerts.
+The standalone application in this checkout is separate.
+
+* At queue creation, use the signal's saved `classic_trend` from
+  `candle_strategy.scan`. Match `brain/numeric.py:frozen_stage` on method
+  `swing-2-v1`, signal close time and allowed stage. Show Uptrend,
+  Downtrend or Neutral. Append HH/HL or LH/LL only with matching high
+  and low pairs. A missing, stale or invalid snapshot shows Unavailable.
+  Never infer direction from the pin, the score or Wyckoff.
+* Shared and personal text and photo cards use the same line. No reformatting
+  of queued or delivered messages. Existing score refresh, feedback, dismissal,
+  identity, scanning, storage and routing logic are unchanged.
+* This patch does not add a trend to RSI, trend pullbacks or other strategies.
+  NEAR RSI and NEAR trend pullbacks can still show Wyckoff through
+  `platform_app.message` and `trend_pin_bars.message`. No indicator vote
+  line is added.
+
 ## Kraken four-hour trend pin scores — last reviewed 2026-12-26
 
-Local candidate on top of Linux release `0aec75e`. The following changes
-are unverified in production. Source references are the four Linux files
+Installed on Linux as `9f0255a` over `0aec75e`. File hashes and worker cutover
+verified on 2026-12-26. Source references are the four Linux files
 in `scripts/brain-trend-4h/manifest.json`, staged by `scripts/brain-first/stage.py`.
 
 * `scanner/candle_strategy.py` and `scanner/trend_votes.py` freeze the
@@ -55,7 +77,7 @@ deployment. No new Telegram recipients or trade eligibility are introduced.
   highs and lows favor shorts. Aligned adds one and opposing subtracts one.
   A breached last protective swing, mixed, equal or insufficient structure
   is neutral. Opposing structure overrides RSI pairing and bonuses do not stack.
-  Wyckoff display annotations may remain. Existing decisions are never rescored.
+  See the standard Pin Bar caption update above. Existing decisions are never rescored.
   The idle poll is 0.5 seconds. A structural RSI pivot invalidation alone
   does not revoke the frozen parent score.
 * `brain/companion_feed.py`, `entry_scores.py`, `companion_history.py` and
@@ -556,7 +578,8 @@ used only history available at that close, including Kraken volume.
 ### Wyckoff stage annotation
 
 NEAR RSI and pin-bar findings save an informational estimate from the same frame,
-using only candles closed by the signal's timestamp. The Telegram line is
+using only candles closed by the signal's timestamp. Where retained (see the
+standard Pin Bar exception above), the Telegram line is
 `Wyckoff stage (estimated): Accumulation`, Markup, Distribution, Markdown or Unclear.
 It does not gate signals or claim a full Wyckoff schematic/phase identification.
 `kraken_feed.fetch_kraken` retains finite nonnegative volume from OHLC element 6,
