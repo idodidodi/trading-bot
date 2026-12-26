@@ -13,11 +13,13 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-def stage(inputs, dest):
-    manifest = json.loads((ROOT/'manifest.json').read_text())
+def stage(inputs, dest, package=ROOT):
+    manifest = json.loads((package/'manifest.json').read_text())
     dest.mkdir()
     for rel, expected in manifest.items():
         area, name = rel.split('/')
+        if inputs.get(area) is None:
+            raise ValueError('Missing source directory: '+area)
         old = inputs[area]/name
         if sha(old) != expected['before']:
             raise ValueError('Changed source or unexpected file: '+rel)
@@ -25,9 +27,9 @@ def stage(inputs, dest):
         target.parent.mkdir(exist_ok=True)
         if expected['before']:
             shutil.copyfile(old,target)
-            subprocess.run(['patch','-s','-f','-p1','-i',str(ROOT/(rel+'.patch'))],cwd=dest,check=True)
+            subprocess.run(['patch','-s','-f','-p1','-i',str(package/(rel+'.patch'))],cwd=dest,check=True)
         else:
-            shutil.copyfile(ROOT/rel,target)
+            shutil.copyfile(package/rel,target)
         if sha(target) != expected['after']:
             raise ValueError('Output mismatch: '+rel)
         if target.suffix=='.py':
@@ -39,7 +41,8 @@ def stage(inputs, dest):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--package',type=Path,default=ROOT)
     for name in ('scanner','brain','companion','output'):
-        parser.add_argument('--'+name,type=Path,required=True)
+        parser.add_argument('--'+name,type=Path,required=name!='companion')
     args=vars(parser.parse_args())
-    stage(args,args['output'])
+    stage(args,args['output'],args['package'].resolve())

@@ -1,0 +1,83 @@
+--- a/brain/numeric.py
++++ b/brain/numeric.py
+@@ -3,6 +3,8 @@
+ from dataclasses import asdict, dataclass
+ import hashlib
+ import json
++from math import isclose
++from sys import float_info
+ import os
+ import time
+
+@@ -33,6 +35,52 @@
+
+
+ RULE_VERSION = 'numeric-swing-priority-v5'
++
++
++TREND_RULE_VERSION = 'numeric-kraken-trend-4h-v1'
++
++
++def trend_adjustment(event, score, reason, audit):
++    # This is a score modifier only. Never change the pin direction or classic stage.
++    evidence = event.get('evidence')
++    source = event['instrument']['source']
++    if (event['strategy'] != 'trend-pin-bars' or event['timeframe'] != '4h'
++            or event.get('strategy_version') != 'trend-pin-bars-v4'
++            or not isinstance(source, str) or not source.startswith('kraken:Kraken:')
++            or not source.split(':', 2)[2].strip()
++            or not isinstance(evidence, dict) or evidence.get('setup') != 'trend_pullback'
++            or evidence.get('source') != source or evidence.get('timeframe') != '4h'
++            or evidence.get('direction') != event['direction']
++            or evidence.get('confirmed_at') != event['occurred_at']):
++        return score, reason
++    audit.update(version=TREND_RULE_VERSION, before=score, trend_votes=None)
++    snapshot = event.get('trend_votes')
++    if (not isinstance(snapshot, dict) or snapshot.get('method') != 'sma8-21-rsi14-dm14-v1'
++            or type(snapshot.get('as_of')) is not int or snapshot['as_of'] != event['occurred_at']
++            or evidence.get('candle_at') != event['occurred_at'] - 14_400_000
++            or type(snapshot.get('history')) is not int or snapshot['history'] < 21):
++        return score, reason
++    keys = ('sma8', 'sma21', 'rsi14', 'plus_di14', 'minus_di14')
++    raw = [snapshot.get(k) for k in keys]
++    if not all(type(x) in (int, float) and 0 <= x <= float_info.max for x in raw):
++        return score, reason
++    fast, slow, rsi, plus, minus = raw
++    if not min(fast, slow) or max(rsi, plus, minus) > 100:
++        return score, reason
++
++    def compare(a, b):
++        if isclose(a, b, rel_tol=1e-12):
++            return 0
++        return 1 if a > b else -1
++
++    votes = [compare(fast, slow), compare(rsi, 50), compare(plus, minus)]
++    audit['trend_votes'] = {k: snapshot[k] for k in ('method', 'as_of', 'history', *keys)}
++    sign = 1 if event['direction'] == 'bullish' else -1
++    if all(v == sign for v in votes):
++        return min(10, score + 1), 'three indicators aligned with pin'
++    if all(v == -sign for v in votes):
++        return min(score, 3), 'three indicators oppose pin'
++    return score, reason
+
+
+ def apply_stage(before, side, stage, policy):
+@@ -125,6 +173,9 @@
+         parent = row[0] if row else None
+     status, snapshot = frozen_stage(db, event)
+     score, reason = rate(strategy, side, parent, snapshot and snapshot['stage'], policy)
++    audit = dict(asdict(policy), version=RULE_VERSION)
++    if strategy == 'trend-pin-bars':
++        score, reason = trend_adjustment(event, score, reason, audit)
+     db.execute("""
+         INSERT INTO brain_numeric.decisions
+         (signal_id,event_cursor,feed,direction,strategy,timeframe,occurred_at,score,
+@@ -132,7 +183,7 @@
+         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+         ON CONFLICT (signal_id) DO NOTHING
+         """, (sid, cursor, feed, side, strategy, event['timeframe'], at, score, parent,
+-              status, Jsonb(snapshot) if snapshot else None, reason, Jsonb(dict(asdict(policy),version=RULE_VERSION))))
++              status, Jsonb(snapshot) if snapshot else None, reason, Jsonb(audit)))
+
+
+ def batch(db, policy=CANDIDATE_POLICY):

@@ -1,0 +1,12 @@
+--- a/scanner/signal_service.py
++++ b/scanner/signal_service.py
+@@ -20,6 +20,9 @@
+     # A retry after the cache changes must not create another signal event.
+     if strategy=='rsi' and signal.get('timeframe')=='5m' and 'higher_timeframe_context' in signal:
+         event['higher_timeframe_context']=signal['higher_timeframe_context']
++    if strategy == 'trend-pin-bars' and signal.get('timeframe') == '4h' and 'trend_votes' in signal:
++        from trend_votes import public_fields
++        event['trend_votes'] = public_fields(signal['trend_votes'])
+     now=int(time.time()*1000)
+     event.update(cursor=cursor,published_at=now)
+     db.execute('INSERT INTO signal_events VALUES(%s,%s,%s,%s,%s)',

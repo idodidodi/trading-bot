@@ -1,0 +1,18 @@
+{
+  "scanner/trend_votes.py": {
+    "before": null,
+    "after": "f9f4301db05583d8dd34f4a360c2ef94723c42dfe16cf8539fe441ddcde79e8d"
+  },
+  "scanner/candle_strategy.py": {
+    "before": "0af74b521f871e82dffa522096e3daab05c98fc2ac943a5cb7bd39c2eb42433d",
+    "after": "4b19a4903cb2424f5659329201c6958893a8aa0b3f737f58c6a7cbc2e168a51a"
+  },
+  "scanner/signal_service.py": {
+    "before": "2c89b21bed0194dafcce10a0e7976945a5b3a345845598a8f1c2274fa82dd48f",
+    "after": "cfd9cce44f385253f13d4019f66e1d7d8f205618ff40f1083422a9e2204ea253"
+  },
+  "brain/numeric.py": {
+    "before": "43097124af9bbdaba05a4caabd1fd0f31180c8b0c801301da3ef19aaa3ad7977",
+    "after": "3ebab45506f622f02e2545ed081ffdaf1a6c1e6b0437f188283b7a0797f58e16"
+  }
+}

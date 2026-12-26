@@ -1,5 +1,34 @@
 # Telegram alert logic — canonical reference
 
+## Kraken four-hour trend pin scores — last reviewed 2026-12-26
+
+Local candidate on top of Linux release `0aec75e`. The following changes
+are unverified in production. Source references are the four Linux files
+in `scripts/brain-trend-4h/manifest.json`, staged by `scripts/brain-first/stage.py`.
+
+* `scanner/candle_strategy.py` and `scanner/trend_votes.py` freeze the
+  measurements only for Kraken `4h` trend pullbacks (`trend-pin-bars-v4`).
+  The snapshot uses the contiguous history ending at the closed pin, minimum
+  21 bars. Compare the 8- and 21-close simple averages, RSI(14) with 50 and
+  +DI(14) with −DI(14). Smoothing starts at the first change with weight 1/14
+  thereafter. Higher readings favor a long and lower readings a short.
+  `scanner/signal_service.py` adds the measurements to the event after its
+  identity and duplicate checks. Retries cannot revise the original evidence.
+* On first live detection, `brain/numeric.py` applies
+  `numeric-kraken-trend-4h-v1` to this subset. All three with the pin add
+  one point up to 10 (currently 5 to 6). All three against cap the score
+  at 3 (currently 5 to 3). A split, tie (including numerical equality within
+  1e-12 relative tolerance), missing or invalid snapshot leaves the score alone.
+  Evidence and starting score are retained in the decision policy. Updates,
+  catch-up, duplicates and existing decisions receive no new rating.
+* Classic swing scoring still applies to standard pin bars only. There is
+  no change to trend direction, signal eligibility, Telegram subscriptions,
+  queueing, deduplication, routing, follow-ups, preferences or retry policy.
+  No change to execution eligibility. The current Linux candidate's
+  `brain/companion_feed.py` and `companion/brain-entry.cjs` exclude
+  `trend-pin-bars` as entry parents. Active service configuration has not
+  been rechecked for this candidate.
+
 ## Brain delivery and crypto follow-ups — last reviewed 2026-12-25
 
 Local candidate only. The Linux changes below refer to the hash-pinned modules
