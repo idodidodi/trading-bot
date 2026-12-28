@@ -1,0 +1,55 @@
+--- a/scanner/main_demo_followups.py
++++ b/scanner/main_demo_followups.py
+@@ -93,17 +93,48 @@
+                                          parent_rvol20=rvol(bars,b.end,n))))
+     # Keep ample warmup on recovery. No parent can trigger on its own close.
+     pending = [b for b in bars if b.end>cursor]
+-    hits = divergences(bars[-(len(pending)+500):],'5m') if watches or parents else set()
++    history = bars if any(w.get('paused') for w in watches) else bars[-(len(pending)+500):]
++    hits = divergences(history,'5m') if watches or parents else set()
+     # Include persisted watches from the previous release. Never substitute the
+     # current ATR when the original parent close is outside retained history.
+-    for watch in watches + [w for group in parents.values() for w in group]:
+-        if not crypto_watch.freeze(watch['payload'],bars):
+-            watch['paused'] = 'Missing parent 5m ATR history'
++    watches = restore(watches, bars, cursor, hits)
++    for group in parents.values():
++        for watch in group:
++            if not crypto_watch.freeze(watch['payload'],bars):
++                watch['paused'] = MISSING_ATR
++                watch['paused_at'] = watch['payload']['parent_at']
+     active,events = advance(pending,watches,parents,hits)
+     for (t,_),matches in events.items():
+         for w in matches:
+             w['payload']['follow_rvol20'] = rvol(bars,t)
+     return active,events
++
++
++MISSING_ATR = 'Missing parent 5m ATR history'
++
++
++def restore(watches, bars, cursor, hits):
++    # The shared cursor advances for other watches. Never jump an unobserved
++    # interval or reopen a trigger when the original ATR becomes available.
++    result = []
++    for w in watches:
++        p = w['payload']
++        if not crypto_watch.freeze(p, bars):
++            if not w.get('paused'):
++                w.update(paused=MISSING_ATR, paused_at=cursor)
++        elif w.get('paused') == MISSING_ATR:
++            since = w.get('paused_at', p['parent_at'])
++            missed = [b for b in bars if since < b.end <= cursor]
++            if (since <= cursor and len(missed)*STEP == cursor-since
++                    and all(b.start == since+i*STEP and b.end == b.start+STEP
++                            for i,b in enumerate(missed))):
++                w.pop('paused')
++                w.pop('paused_at', None)
++                survivors, _ = advance(missed,[w],{},hits)
++                if not survivors:
++                    continue
++        result.append(w)
++    return result
+
+
+ def advance(pending,watches,parents,hits):

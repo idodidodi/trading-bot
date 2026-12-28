@@ -1,0 +1,53 @@
+--- a/scanner/alert_followups.py
++++ b/scanner/alert_followups.py
+@@ -144,7 +144,7 @@
+         if ('atr5' in payload and candle.end > payload['parent_at']
+                 and crypto_watch.outcome(track,candle)=='favorable'):
+             return dict(status='triggered',cursor_at=candle.end,reason='Favorable 0.5% reached',
+-                        signal=dict(direction=track['direction'],confirmed_at=candle.end,
++                        signal=dict(source=track['source'],timeframe='5m',direction=track['direction'],confirmed_at=candle.end,
+                                     candle_at=candle.start,price2=candle.close,trigger='favorable-0.5'))
+         if ready_ends is not None and candle.end not in ready_ends:
+             return dict(status='active', cursor_at=cursor, reason='Insufficient contiguous 5m history for RSI(3)')
+@@ -214,6 +214,9 @@
+             route = db.execute('SELECT chat,enabled FROM alert_followup_routes WHERE kind=%s', (track['kind'],)).fetchone()
+             result = evaluate(track, candles, divergences, ready_ends) if route == (track['chat'], True) else dict(
+                 status='cancelled', cursor_at=track['cursor_at'], reason='Follow-up route disabled or changed')
++            if (result['status']=='triggered' and asset.get('market')=='crypto'
++                    and not 0 <= max(now,int(time.time()*1000))-result['cursor_at'] <= 600_000):
++                result.update(status='cancelled',reason='Expired crypto follow-up; delivery suppressed')
+             if 'atr5' in track['payload']:
+                 db.execute('UPDATE alert_followup_tracks SET payload=payload || %s::jsonb WHERE id=%s',
+                            (json.dumps({'atr5':track['payload']['atr5'], 'trigger':result.get('signal',{}).get('trigger')}),track['id']))
+@@ -297,17 +300,19 @@
+         asset = members[0][1]['asset']
+         ids = [key for key,p in members]
+         reason = None
++        phase = '5m candle fetch or validation failed'
+         try:
+             raw = fetch(asset)
+             candles = check_candles(raw, now)
++            phase = 'Follow-up evaluation or persistence rolled back'
+             process(store, ids, candles, rules, now, observed=[c for c in raw if c.end > now])
+         except (DatabaseError, *RETRYABLE, WorkerOwned):
+             raise
+-        except Exception:
++        except Exception as exc:
+             # Never expose provider URLs, credentials or untrusted error payloads.
+-            reason = '5m feed unavailable or insufficient history; tracking paused'
++            reason = f'{phase} ({type(exc).__name__}); tracking paused'
+             with store.connect() as db:
+-                db.execute('UPDATE alert_followup_tracks SET reason=%s,next_check=%s WHERE id=ANY(%s)', (reason,now+PERIOD,ids))
++                db.execute('UPDATE alert_followup_tracks SET reason=%s,next_check=%s WHERE id=ANY(%s) AND status=%s', (reason,now+PERIOD,ids,'active'))
+         with store.connect() as db:
+             states = db.execute('SELECT status,reason,cursor_at FROM alert_followup_tracks WHERE id=ANY(%s)', (ids,)).fetchall()
+         coverage.append(dict(asset=asset['id'], provider=asset['provider'], symbol=asset.get('symbol',asset['id']),
+@@ -331,6 +336,8 @@
+         row = db.execute('''SELECT t.chat FROM alert_followup_tracks t
+             JOIN alert_followup_routes r ON r.kind=t.kind AND r.chat=t.chat AND r.enabled
+             WHERE t.event=%s AND t.status='triggered'
++              AND (t.payload#>>'{asset,market}' IS DISTINCT FROM 'crypto'
++                   OR extract(epoch from clock_timestamp())*1000 BETWEEN t.cursor_at AND t.cursor_at+600000)
+             AND (t.payload->>'parent_at')::bigint>=r.enrolled_at LIMIT 1''', (key,)).fetchone()
+     if not row:
+         return 'suppressed'

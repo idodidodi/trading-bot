@@ -1,5 +1,14 @@
 # Telegram alert logic — canonical reference
 
+## Crypto follow-up repair — last reviewed 2026-12-28
+
+Local candidate in `scripts/report-coverage` against scanner 4d93db5. Linux had the ATR rules but favorable group triggers lacked the source and timeframe required for volume recording. A failure rolled back that source’s watches. The private pause marker could remain after missing history returned.
+
+* In `alert_followups.process`, preserve the exact source and 5m trigger for volume, alias, queue and track updates in one transaction. Suppress crypto triggers outside zero through ten minutes from the trigger close at queue and delivery checks. Record fetch and processing errors separately. No stale requeue.
+* In `main_demo_followups.restore`, after ATR becomes available, check contiguous missed bars before clearing the missing-history pause. Retire watches already triggered or cancelled during the missed interval without publishing those historical events.
+* Both paths retain `crypto_watch` Wilder ATR(14) on completed 5m bars frozen at parent close. A one-ATR adverse touch cancels first. A favorable 0.5% touch or same-side 5m RSI(3) divergence triggers once after the parent. Neither a wick break nor a structural RSI invalidation replaces this test. Preserve the original committed parent score and existing symbol and strategy eligibility.
+* `crypto_reports.py` reads accepted delivery receipts and canonical aliases for separate statistics. It cannot change routing, retries, approvals, entries or delivery. No history reader replacement or new Telegram destinations.
+
 ## Readable signal IDs — last reviewed 2026-12-28
 
 Local candidate in `scripts/signal-aliases`, built against the installed scanner

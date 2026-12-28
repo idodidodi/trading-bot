@@ -1,0 +1,10 @@
+{
+  "scanner/alert_followups.py": {
+    "before": "25c1aadde83498f6f46e0677f9435b8e042eec396dad07b2f044c39209527cee",
+    "after": "743092a82363aee7c680dcf52302af61d9908773518733b2eae712502e9bebc1"
+  },
+  "scanner/main_demo_followups.py": {
+    "before": "58e4ee94ebe42269c4c947ca835004e6e6504705cc6cfeb37c5b06d057fd559c",
+    "after": "699bf3b6d68d87b0f3ed940b1b1e338762ef8a544a25ef04a6bf79300c0b458d"
+  }
+}
