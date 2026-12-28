@@ -1,0 +1,12 @@
+--- a/scanner/named_candles.py
++++ b/scanner/named_candles.py
+@@ -252,6 +252,9 @@
+                                    origin='catchup' if catchup else 'observed')
+             suppressed += int(bool(inserted and is_duplicate))
+             if inserted and not catchup and not is_duplicate:
++                from signal_aliases import bind
++                event = 'notification:' + STRATEGY + ':' + key
++                bind(db, 'named:'+signal['event_id'], asset.get('market'), timeframe, [event])
+                 if remember_route(db, 'notification:' + STRATEGY + ':' + key):
+                     db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING',
+                         (STRATEGY + ':' + key, message(signal, asset.get('named_candles_explanations', True))))

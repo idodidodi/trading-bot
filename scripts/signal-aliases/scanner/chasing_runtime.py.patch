@@ -1,0 +1,31 @@
+--- a/scanner/chasing_runtime.py
++++ b/scanner/chasing_runtime.py
+@@ -36,8 +36,11 @@
+         key+=f":{signal['timeframe']}:{signal['confirmed_at']}:{signal['pivot2']}"
+     if event.get('request_id'):key+=':'+event['request_id']
+     if event.get('destination'):key+=':'+event['destination']
+-    db.execute('INSERT INTO chasing_outbox(id,session_id,event) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',
++    inserted = db.execute('INSERT INTO chasing_outbox(id,session_id,event) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',
+                (key,s['id'],json.dumps(event)))
++    if inserted.rowcount and event['kind'] in ('started','chase'):
++        from signal_aliases import chase
++        chase(db,s,event,key)
+     if event['kind']=='chase' and event.get('destination')=='crypto_auto_chase':
+         from signal_service import publish
+         publish(db,'chase-4h-5m',event['signal'] | dict(version=s['version'],market='crypto'),root=s['root'],instrument=s.get('asset_key'))
+@@ -456,12 +459,15 @@
+             chat,owner=db.execute('SELECT chat,telegram_user_id FROM chasing_outbox WHERE id=%s',(key,)).fetchone()
+         def send(token,chat,text,**kwargs):
+             assert_worker(store)
++            from signal_aliases import annotate, copy_row
++            text, alias_badge = annotate(text,kwargs.get('source_identity') or {},4096)
+             item=prepare_message(store,token,chat,text,[],owner)
+             if route!='crypto_auto_chase' and s['status'] in ('chasing','complete_first') and s['root']['timeframe'] in ('1h','4h'):
+                 item.extra_keyboard=[[dict(text="I'm in",callback_data='chase:enter:'+s['id'])]]
+                 item.extra_keyboard+=chase_buttons(s['id'])
+             elif s.get('position') and s['position']['status']!='closed':
+                 item.extra_keyboard=[[dict(text="I've exited",callback_data='chase:exit:'+s['id'])]]
++            item.extra_keyboard.extend(copy_row(alias_badge))
+             message=api(token,'sendMessage',dict(chat_id=chat,text=text,reply_markup=item.keyboard(),disable_notification=kwargs.get('silent',False)))
+             bind_message(store,item,message)
+             with activity_connection(store) as db:

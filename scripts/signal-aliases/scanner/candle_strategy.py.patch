@@ -1,0 +1,12 @@
+--- a/scanner/candle_strategy.py
++++ b/scanner/candle_strategy.py
+@@ -72,7 +72,8 @@
+                                    signal_volume.snapshot(signal, candles),
+                                    origin='catchup' if catchup else 'observed')
+                 from signal_service import publish
+-                publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')), origin='replay' if catchup else 'live')
++                publish(db, engine.STRATEGY, signal | dict(market=asset.get('market','unknown')),
++                        alias_route='notification:'+engine.STRATEGY+':'+key, origin='replay' if catchup else 'live')
+             if inserted and not catchup and not companion_scans.log_only(asset):
+                 if engine.STRATEGY == 'pin-bars':
+                     from alert_followups import register

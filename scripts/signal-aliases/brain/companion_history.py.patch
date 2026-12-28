@@ -1,0 +1,26 @@
+--- a/brain/companion_history.py
++++ b/brain/companion_history.py
+@@ -30,7 +30,7 @@
+   direct=db.execute("""select symbol,close_ms,direction,kind,parents from main_demo_events where close_ms>=%s
+   union all select symbol,close_ms,direction,strategy,parents from main_demo_pb_events where close_ms>=%s""",(start,start)).fetchall()
+   tracks=db.execute("""select payload->'asset'->>'symbol',cursor_at,direction,kind,payload->>'timeframe',
+-  (payload->>'parent_at')::bigint,status,event,chat,reason
++  (payload->>'parent_at')::bigint,status,event,chat,reason,payload->>'parent_event'
+   from alert_followup_tracks where cursor_at>=%s and payload->'asset'->>'provider'='kraken'""",(start,)).fetchall()
+   volume=db.execute("""select id,(payload->>'checkpoint')::bigint*1000,status from strk_volume_signals
+   where created_at>=now()-interval '30 days'""").fetchall()
+@@ -43,4 +43,13 @@
+           f'main-demo-followups-v1:{r[0]}:{r[1]}:{r[2]}'+(':rsi-pb' if r[3]=='rsi-pb' else '') in approved]
+   tracks=[r for r in tracks if r[1]<cutover or r[7] in approved or r[6]!='triggered']
+   volume=[r for r in volume if r[1]<cutover or r[0] in approved]
+-  return dict(regular=regular,routes=routes,assets=assets,groups=groups,direct=direct,tracks=tracks,volume=volume)
++  # Only enrich rows already selected by the existing history policy.
++  keys = [r[7] for r in regular] + [r[0] for r in volume]
++  keys += [f'main-demo-followups-v1:{r[0]}:{r[1]}:{r[2]}'+(':rsi-pb' if r[3]=='rsi-pb' else '') for r in direct]
++  keys += [r[10] for r in tracks if r[10]] + ['notification:'+r[7] for r in tracks if r[7]]
++  aliases = {}
++  if keys and db.execute("SELECT to_regclass('bot_runtime.signal_alias_lookup')").fetchone()[0]:
++   aliases = {k:dict(signalAlias=a,parentAliases=p) for k,a,p in db.execute(
++       "SELECT reference,alias,parents FROM bot_runtime.signal_alias_lookup WHERE reference=ANY(%s::text[])",
++       (list(set(keys)),))}
++  return dict(aliases=aliases,regular=regular,routes=routes,assets=assets,groups=groups,direct=direct,tracks=tracks,volume=volume)

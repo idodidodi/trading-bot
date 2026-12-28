@@ -1,0 +1,11 @@
+--- a/scanner/alert_followups.py
++++ b/scanner/alert_followups.py
+@@ -243,6 +243,8 @@
+             info = signal_volume.snapshot(trigger, history)
+             info['parents'] = [track['id'] for track, _ in members]
+             signal_volume.save(db, 'alert_followup_tracks', key, trigger, info)
++            from signal_aliases import group as bind_group
++            bind_group(db,key,[track for track,_ in members],trigger['confirmed_at'])
+             links = {}
+             for track, _ in members:
+                 recover_parent_opening(db, track)

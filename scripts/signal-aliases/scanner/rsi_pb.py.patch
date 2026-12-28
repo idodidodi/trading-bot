@@ -1,0 +1,11 @@
+--- a/scanner/rsi_pb.py
++++ b/scanner/rsi_pb.py
+@@ -95,7 +95,7 @@
+                                        signal_volume.snapshot(signal, candles, frozen=frozen),
+                                        origin='catchup' if catchup else 'observed')
+                     from signal_service import publish
+-                    publish(db, STRATEGY, signal, origin='replay' if catchup else 'live')
++                    publish(db, STRATEGY, signal, alias_route='notification:rsi-pb:'+key, origin='replay' if catchup else 'live')
+                 if inserted and not catchup and not companion_scans.log_only(asset):
+                     remember(db,'notification:rsi-pb:'+key,asset.get('market') or 'unknown',STRATEGY)
+                     db.execute('INSERT INTO notification_queue(id,text) VALUES(%s,%s) ON CONFLICT DO NOTHING',('rsi-pb:'+key,message(signal)))

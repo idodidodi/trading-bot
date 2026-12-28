@@ -1,0 +1,39 @@
+--- a/scanner/telegram_checklist.py
++++ b/scanner/telegram_checklist.py
+@@ -66,9 +66,11 @@
+     return hashlib.sha256(token.encode()).hexdigest()
+
+
+-def prepare(store, token, text, entities, caption=False, rating_key=None, rating_badge=None):
++def prepare(store, token, text, entities, caption=False, rating_key=None, rating_badge=None, alias_badge=None):
+     key = uuid.uuid4().hex
+     original = {'caption': text, 'caption_entities': entities} if caption else dict(text=text, entities=entities)
++    if alias_badge:
++        original['_alias_badge'] = alias_badge
+     if rating_key:
+         original['_rating_key'] = rating_key
+         if rating_badge:
+@@ -104,16 +106,21 @@
+         original = json.loads(row[0])
+         rating_key = original.pop('_rating_key', None)
+         badge = original.pop('_rating_badge', None)
++        from signal_aliases import copy_row, collapsed
++        alias = original.pop('_alias_badge', None)
++        completed = collapsed(original, '✓ Completed', alias)
+         markup = keyboard(key, done)
++        if not done:
++            markup['inline_keyboard'].extend(copy_row(alias))
+         if rating_key and not done:
+             from brain_cards import buttons, feedback
+             if feedback():
+                 markup['inline_keyboard'].extend(buttons(rating_key, badge))
+-        body = dict(text='✓ Completed', entities=[]) if done else original
++        body = dict(text=completed, entities=[]) if done else original
+         assert_worker(store)
+         method = 'editMessageCaption' if 'caption' in original else 'editMessageText'
+         if done and 'caption' in original:
+-            body = dict(caption='✓ Completed', caption_entities=[])
++            body = dict(caption=completed, caption_entities=[])
+         api(token, method, dict(chat_id=chat, message_id=message_id,
+             **body, reply_markup=markup))
+         db.execute('UPDATE telegram_checklist SET done=%s WHERE id=%s', (done, key))

@@ -1,0 +1,33 @@
+--- a/scanner/stock_rsi_runtime.py
++++ b/scanner/stock_rsi_runtime.py
+@@ -12,9 +12,12 @@
+     return os.environ.get('STOCK_RSI_WATCH_ENABLED', '').lower() == 'true'
+
+
+-def save(store, cycle):
++def save(store, cycle, added=()):
+     assert_worker(store)
+     with store.connect() as db:
++        if added:
++            from signal_aliases import stock
++            stock(db,cycle,added)
+         db.execute('INSERT INTO stock_rsi_watches(id,expires,payload) VALUES(%s,%s,%s) '
+                    'ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',
+                    (cycle['id'], cycle['expires'], json.dumps(cycle, allow_nan=False)))
+@@ -208,6 +211,7 @@
+         cycle = json.loads(row[0]) if row else watch.new_cycle(spec, rules)
+         watch.normalize_ready_roles(cycle)
+         if now >= cycle['next_scan']:
++            prior = len(cycle['events'])
+             update_tracking(cycle, now, cache)
+             try:
+                 discover(cycle, now)
+@@ -215,7 +219,7 @@
+             except (OSError, ValueError) as exc:
+                 cycle['coverage']['discovery_error'] = str(exc)
+             cycle['next_scan'] = now+30_000
+-            save(store, cycle)  # commit lifecycle and outbox before external effects
++            save(store, cycle, cycle['events'][prior:])  # commit lifecycle and outbox before external effects
+         try:
+             flush(store, cycle, token, clock() if clock else now)
+             cycle['coverage'].pop('delivery_error',None)

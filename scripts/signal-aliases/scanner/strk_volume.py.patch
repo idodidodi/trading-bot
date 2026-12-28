@@ -1,0 +1,12 @@
+--- a/scanner/strk_volume.py
++++ b/scanner/strk_volume.py
+@@ -131,6 +131,9 @@
+         won = db.execute("""INSERT INTO strk_volume_signals(id,payload,status)
+           VALUES (%s,%s::jsonb,%s) ON CONFLICT DO NOTHING RETURNING id""",
+           (key, json.dumps(signal, allow_nan=False), 'dry-run' if dry else 'sending')).fetchone()
++        if won and not dry:
++            from signal_aliases import bind
++            bind(db,key,'crypto','1h')
+     if not won or dry:
+         return
+     if not token or not eligible(store) or time.time() >= signal['checkpoint'] + WINDOW:

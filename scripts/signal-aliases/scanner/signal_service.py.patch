@@ -1,0 +1,31 @@
+--- a/scanner/signal_service.py
++++ b/scanner/signal_service.py
+@@ -9,12 +9,17 @@
+ from signal_contract import signal_event, canonical
+
+
+-def publish(db, strategy, signal, **kwargs):
++def publish(db, strategy, signal, *, alias_route=None, **kwargs):
+     event = signal_event(strategy, signal, **kwargs)
+     # A transactional counter serializes commit order. BIGSERIAL can miss a late
+     # commit when a faster transaction advances a subscriber's cursor past it.
+     db.execute('SELECT value FROM signal_stream_clock WHERE id=1 FOR UPDATE').fetchone()
+-    if db.execute('SELECT 1 FROM signal_events WHERE event_id=%s',(event['event_id'],)).fetchone():return
++    if db.execute('SELECT 1 FROM signal_events WHERE event_id=%s',(event['event_id'],)).fetchone():
++        if alias_route and event['origin']=='live':
++            # A private observation can precede another route for the same event.
++            from signal_aliases import link
++            link(db,alias_route,event['signal_id'])
++        return
+     cursor=db.execute('UPDATE signal_stream_clock SET value=value+1 WHERE id=1 RETURNING value').fetchone()[0]
+     # Context is an immutable publication snapshot, excluded from event identity.
+     # A retry after the cache changes must not create another signal event.
+@@ -27,6 +32,8 @@
+     event.update(cursor=cursor,published_at=now)
+     db.execute('INSERT INTO signal_events VALUES(%s,%s,%s,%s,%s)',
+                (cursor,event['event_id'],event['signal_id'],now,canonical(event)))
++    from signal_aliases import canonical_event
++    canonical_event(db, event, signal, alias_route)
+
+
+ def reconcile_provisional(db, source, timeframe, candles, rules):

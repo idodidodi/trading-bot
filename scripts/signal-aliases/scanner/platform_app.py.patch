@@ -1,0 +1,58 @@
+--- a/scanner/platform_app.py
++++ b/scanner/platform_app.py
+@@ -103,7 +103,7 @@
+             inserted = result.rowcount == 1
+             if inserted:
+                 from signal_service import publish
+-                publish(db, 'rsi', payload, origin='replay' if catchup_id or delivery_status in ('baseline','summarized') else 'live')
++                publish(db, 'rsi', payload, alias_route=signal_alert_event(payload), origin='replay' if catchup_id or delivery_status in ('baseline','summarized') else 'live')
+                 from postgres_store import remember_finding
+                 remember_finding(db, 'live', payload)
+                 signal_volume.save(db, 'signals', key, payload,
+@@ -225,7 +225,12 @@
+     from telegram_delivery import footer
+     from telegram_formatting import presentation
+     text = footer(text, source_identity)
+-    text, entities = presentation(text, 1024 if rating_id and photo is not None else 4096)
++    from signal_aliases import annotate, copy_row
++    limit = 1024 if photo is not None else 4096
++    # Leave space for the score on cards without feedback controls, too.
++    reserve = 24 if rating_id and source_identity and '_receipt' in source_identity else 0
++    text, alias_badge = annotate(text, source_identity or {}, limit - reserve)
++    text, entities = presentation(text, limit - reserve if alias_badge else limit)
+     rating_key = badge = None
+     if rating_status and source_identity and '_receipt' in source_identity:
+         source_identity.update(brain_status=rating_status)
+@@ -243,12 +248,13 @@
+         source_identity.update(brain_score=shown, brain_signal_id=rating_id,
+                                brain_rule_version=rule_version, brain_status=status)
+     from telegram_checklist import enabled, prepare, keyboard, bind
+-    checklist_key = prepare(Store(), token, text, entities, rating_key=rating_key, rating_badge=badge, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
++    checklist_key = prepare(Store(), token, text, entities, rating_key=rating_key, rating_badge=badge, alias_badge=alias_badge, **({"caption": True} if photo is not None else {})) if enabled() and dismissal_user_id is None else None
+     dismissal = None
+     if dismissal_user_id is not None:
+         from telegram_personal import prepare_message
+         dismissal = prepare_message(Store(), token, chat_id, text, entities, dismissal_user_id, **({"caption": True} if photo is not None else {}))
+         if dismissal_actions:dismissal.extra_keyboard=list(dismissal_actions)
++        dismissal.extra_keyboard.extend(copy_row(alias_badge))
+         if rating_key:
+             dismissal.extra_keyboard.extend(brain_cards.buttons(rating_key, badge))
+     payload = {'chat_id': chat_id, 'text': text, 'entities': entities,
+@@ -257,6 +263,8 @@
+         payload['reply_markup'] = keyboard(checklist_key)
+     if dismissal:
+         payload['reply_markup'] = dismissal.keyboard()
++    if alias_badge and not dismissal:
++        payload.setdefault('reply_markup', {'inline_keyboard': []})['inline_keyboard'].extend(copy_row(alias_badge))
+     if rating_key and not dismissal:
+         payload.setdefault('reply_markup', {'inline_keyboard': []})['inline_keyboard'].extend(brain_cards.buttons(rating_key, badge))
+     if rating_key and rule_version == brain_cards.PROVISIONAL and os.getenv('BRAIN_LATE_SCORES') == '1':
+@@ -267,6 +275,8 @@
+             snapshot = (dict(caption=text,caption_entities=entities) if photo is not None
+                         else dict(text=text,entities=entities))
+             snapshot['_rating_badge'] = badge
++            if alias_badge:
++                snapshot['_alias_badge'] = alias_badge
+         source_identity['_late'] = (rating_key, control, snapshot)
+     if photo is not None:
+         from pinbar_chart import photo_request

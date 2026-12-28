@@ -1,8 +1,39 @@
 # Telegram alert logic — canonical reference
 
+## Readable signal IDs — last reviewed 2026-12-28
+
+Local candidate in `scripts/signal-aliases`, built against the installed scanner
+sources recorded in its manifest. The checked Linux baseline has the standard
+Pin Bar swing caption from `eeea98b`. No readable-ID rollout is implied here.
+
+* `signal_service.publish` and the dedicated outboxes for named candles, group
+  and private follow-ups, stock watches, chase and STRK volume bind live signal
+  identities in the producing transaction. `signal_aliases.py` maps C (crypto),
+  S (stocks), F (forex) and O (other) plus the uppercase frame (daily 1D,
+  weekly 1W, monthly 1MO) to a common PostgreSQL sequence, padded to at least
+  six digits. Numbers may skip. Machine IDs, scores and delivery keys are unchanged.
+* Each follow-up has its own ID using its parent frame. A combined 1h/4h
+  occurrence uses 4H. Keep the actual child frame in the message and show
+  all available parent IDs. Private demo watches use their own source identity.
+  Older parents can lack an ID. No backfill, historical message edit or replay
+  allocation. Non-signal reports, operational notices and trade status messages
+  have no new IDs.
+* `telegram_delivery.deliver` reads by event key on each reserved attempt.
+  Shared, personal, portfolio, dedicated and fallback copies use that same key.
+  Receipt details add signal_alias and parent_aliases only when available.
+  `platform_app.send_telegram` formats the ID before calculating UTF-16
+  entities. To fit 1,024 caption or 4,096 text units, remove a separator or
+  optional original-alert URL first. For a full card, keep the content and show
+  its ID in a copy button. The private chase formatter also uses this helper.
+  Parent references remain in the database even when the card cannot fit them.
+* `telegram_checklist`, `telegram_dismissal` and `brain_refresh` retain the
+  ID on Done, Undo and late score edits. No new callback, feedback, destination,
+  subscription, quiet-hour or retry rule. Legacy records without aliases use
+  the existing presentation.
+
 ## Standard Pin Bar Telegram trend — last reviewed 2026-12-26
 
-Local candidate only. Linux release `9f0255a` still prints the Wyckoff
+Historical baseline `9f0255a` printed the Wyckoff
 annotation on standard cards. The incremental patch in
 `scripts/brain-swing-caption/scanner/pin_bars.py.patch` changes only
 `pin_bars.message` and its presentation helper for new standard alerts.

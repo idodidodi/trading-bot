@@ -1,0 +1,12 @@
+--- a/scanner/telegram_delivery.py
++++ b/scanner/telegram_delivery.py
+@@ -53,6 +53,9 @@
+         if locked_until > now:
+             raise DeliveryPending('Telegram delivery already active')
+         db.execute('UPDATE telegram_delivery SET owner=%s,locked_until=%s,attempts=attempts+1 WHERE id=%s', (owner,now+90,key))
++        if event_id:
++            from signal_aliases import lookup
++            identity.update(lookup(db,event_id))
+         if not silent:
+             slot = db.execute('''INSERT INTO telegram_sound_slots VALUES(%s,%s)
+                 ON CONFLICT(destination) DO UPDATE SET minute=excluded.minute

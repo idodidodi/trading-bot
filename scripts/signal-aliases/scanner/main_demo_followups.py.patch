@@ -1,0 +1,28 @@
+--- a/scanner/main_demo_followups.py
++++ b/scanner/main_demo_followups.py
+@@ -180,17 +180,23 @@
+         pb_since = row[1]
+         if symbol in RSI_ONLY and pb_since>=since and pb_since>0:
+             for (t,direction),matches in standalone_pb(symbol,bars,cursor,pb_since,now).items():
+-                db.execute("""INSERT INTO main_demo_pb_events(symbol,since_ms,close_ms,direction,parents)
++                inserted = db.execute("""INSERT INTO main_demo_pb_events(symbol,since_ms,close_ms,direction,parents)
+                     VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                     (symbol,pb_since,t,direction,json.dumps(matches)))
++                if inserted.rowcount:
++                    from signal_aliases import direct
++                    direct(db,symbol,t,direction,matches,standalone=True)
+         watches,events = evaluate(symbol,bars,cursor,watches)
+         for (t,direction),matches in events.items():
+             if symbol in RSI_ONLY:
+                 matches = [w for w in matches if w['kind']=='rsi']
+             if matches and since<t<=now and now-t<=600000:
+-                db.execute('''INSERT INTO main_demo_events(symbol,since_ms,close_ms,direction,kind,parents)
++                inserted = db.execute('''INSERT INTO main_demo_events(symbol,since_ms,close_ms,direction,kind,parents)
+                     VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING''',
+                     (symbol,since,t,direction,matches[0]['kind'],json.dumps(matches)))
++                if inserted.rowcount:
++                    from signal_aliases import direct
++                    direct(db,symbol,t,direction,matches)
+     db.execute('''INSERT INTO main_demo_state(symbol,since_ms,cursor_ms,watches) VALUES (%s,%s,%s,%s)
+         ON CONFLICT(symbol) DO UPDATE SET since_ms=excluded.since_ms,cursor_ms=excluded.cursor_ms,
+         watches=excluded.watches''',(symbol,since,end,json.dumps(watches)))

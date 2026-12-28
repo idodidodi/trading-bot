@@ -1,0 +1,32 @@
+--- a/scanner/brain_refresh.py
++++ b/scanner/brain_refresh.py
+@@ -76,6 +76,8 @@
+             else:
+                 return 'stale'
+             original = item.original
++        from signal_aliases import copy_row
++        alias = original.pop('_alias_badge', None)
+         field = 'caption' if 'caption' in original else 'text'
+         text = original[field]
+         if not overflow:
+@@ -89,9 +91,10 @@
+                 return 'stale'
+         original[field], badge = brain_cards.decorate(text,score,1024 if field=='caption' else 4096)
+         if kind == 'plain':
+-            markup = dict(inline_keyboard=brain_cards.buttons(new,badge))
++            markup = dict(inline_keyboard=copy_row(alias)+brain_cards.buttons(new,badge))
+         elif kind == 'cl':
+             markup = keyboard(key)
++            markup['inline_keyboard'].extend(copy_row(alias))
+             markup['inline_keyboard'].extend(brain_cards.buttons(new,badge))
+         else:
+             item.extra_keyboard[-1:] = brain_cards.buttons(new,badge)
+@@ -100,6 +103,8 @@
+         api(token, 'editMessageCaption' if field=='caption' else 'editMessageText',
+             dict(original,chat_id=chat,message_id=message,reply_markup=markup))
+         if kind == 'cl':
++            if alias:
++                original['_alias_badge'] = alias
+             original['_rating_key'] = new
+             if badge:
+                 original['_rating_badge'] = badge
