@@ -1,0 +1,6 @@
+--- ../v208/base/main_demo_followups.py	2026-12-28 17:47:34
++++ ../v208/next/main_demo_followups.py	2026-12-29 15:02:15
+@@ -291 +291,2 @@
+-    return [dict(zip(('source','occurredAt','direction','kind','parents','since','strategy'),row)) for row in rows]
++    from strk_brain_pb import export_strk
++    return export_strk(db) + [dict(zip(('source','occurredAt','direction','kind','parents','since','strategy'),row)) for row in rows]

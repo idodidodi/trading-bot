@@ -1,5 +1,9 @@
 # Telegram alert logic — canonical reference
 
+## STRK Brain route — last reviewed 2026-12-29
+
+The Linux patch in scripts/strk-brain-route/main_demo_followups.py.patch extends only the read-only direct Brain export. The companion module strk_brain_pb.py selects live PF_STRKUSD 1h or 4h RSI + PB detections with a qualifying immediately preceding RSI candle after the activation marker. It excludes stale, replayed, ambiguous and mismatched candidates. Existing Brain approval, score, exposure and demo checks apply. No additional Telegram group, retry, scanner process or Telegram message is introduced. The volume strategy still checks at minute 10 and 15 with its existing publication rules. Companion polling now covers minutes 10 through 24 inclusive and validates each recorded expiry. These are release behaviors pending host verification.
+
 ## Crypto follow-up repair — last reviewed 2026-12-28
 
 Local candidate in `scripts/report-coverage` against scanner 4d93db5. Linux had the ATR rules but favorable group triggers lacked the source and timeframe required for volume recording. A failure rolled back that source’s watches. The private pause marker could remain after missing history returned.
