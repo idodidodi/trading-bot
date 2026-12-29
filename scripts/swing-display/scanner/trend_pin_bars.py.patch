@@ -1,0 +1,13 @@
+--- a/scanner/trend_pin_bars.py
++++ b/scanner/trend_pin_bars.py
+@@ -56,8 +56,8 @@
+ def message(signal):
+     from datetime import datetime
+     from zoneinfo import ZoneInfo
+-    from wyckoff_context import line
++    from near_alerts import swing_line
+     when=datetime.fromtimestamp(signal['confirmed_at']/1000,ZoneInfo('Asia/Jerusalem')).strftime('%d %b %Y %H:%M')
+     setup="reversal" if signal.get("setup")=="reversal" else "trend pullback"
+     return (f"{signal['direction'].upper()} {setup} pin bar\n{signal.get('velotrade_symbol',signal.get('symbol','unknown'))} · {signal['timeframe']} · {signal['close']:g}\n"
+-            f"Closed: {when} Israel"+line(signal))
++            f"Closed: {when} Israel"+swing_line(signal))

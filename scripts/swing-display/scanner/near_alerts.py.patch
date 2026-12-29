@@ -1,0 +1,40 @@
+--- a/scanner/near_alerts.py
++++ b/scanner/near_alerts.py
+@@ -64,9 +64,34 @@
+
+
+ def annotation(asset,candles,at,*,strategy=None):
+-    if strategy!='pin-bars' and asset.get('id')!='NEARUSD':return {}
+-    from wyckoff_context import analyze
+-    return {'wyckoff':analyze(candles,asset.get('_volumes',{}),at)}
++    result = {}
++    near = asset.get('id') == 'NEARUSD'
++    if strategy == 'pin-bars' or near:
++        from wyckoff_context import analyze
++        result['wyckoff'] = analyze(candles, asset.get('_volumes', {}), at)
++    # Strategy omitted by scanner.py for RSI. Never populate the scorer's
++    # classic_trend field or change the four-hour indicator snapshot.
++    if strategy == 'trend-pin-bars' or (strategy is None and near):
++        from classic_trend import snapshot
++        result['display_swing'] = snapshot(candles, at)
++    return result
++
++
++def swing_line(signal):
++    from pin_bars import _swing_label
++    value = signal.get('display_swing')
++    end = signal.get('confirmed_at')
++    ends = value.get('swing_ends') if isinstance(value, dict) else None
++    # The detector also returns Neutral when there aren't four swings.
++    # Distinguish that case from confirmed mixed structure on these cards.
++    if (type(end) is not int or not isinstance(ends, list) or len(ends) != 4
++            or not all(type(t) is int and t < end for t in ends)
++            or any(a >= b for a,b in zip(ends, ends[1:]))):
++        return '\nTrend: Unavailable'
++    label = _swing_label({'confirmed_at': end, 'classic_trend': value})
++    if label in ('Uptrend', 'Downtrend'):
++        label = 'Unavailable'  # Missing or contradictory directional pairs.
++    return '\nTrend: ' + label
+
+
+ def allows_destination(store,chat,payload,strategy='rsi'):

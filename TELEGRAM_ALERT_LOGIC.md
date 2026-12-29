@@ -1,5 +1,28 @@
 # Telegram alert logic — canonical reference
 
+## Telegram swing captions — last reviewed 2026-12-29
+
+Local candidate in `scripts/swing-display` against the installed fda94f4
+baseline. The two active Wyckoff caption consumers on that baseline are
+`trend_pin_bars.message` and `platform_app.message` for annotated RSI.
+The following changes apply only after scanner cutover.
+
+* In `near_alerts.annotation`, capture `classic_trend.snapshot` on the
+  finding's own timeframe through confirmed_at for trend-pin-bars across
+  assets and NEARUSD RSI (including hidden). Store it as `display_swing`
+  outside the Signal Service evidence allowlist. Preserve Wyckoff analysis,
+  standard Pin Bar classic_trend and existing 4h trend_votes unchanged.
+* Both formatters use `near_alerts.swing_line` and the standard Pin Bar
+  label helper. Require four ordered confirmed swings and a matching
+  swing-2-v1 timestamp. Show Uptrend · HH/HL, Downtrend · LH/LL or Neutral.
+  Insufficient evidence, absent or stale snapshots, or inconsistent
+  directional pairs yield Unavailable. Unannotated RSI retains no line.
+  Never infer a trend from the chart preview, Wyckoff or the score.
+* No edits to historical cards or already formatted queue text. No
+  changes to qualification, scoring, routes, aliases, controls or retries.
+  No new indicator decision line. Standard Pin Bars and all other caption
+  paths retain their existing formatting.
+
 ## Crypto follow-up repair — last reviewed 2026-12-28
 
 Local candidate in `scripts/report-coverage` against scanner 4d93db5. Linux had the ATR rules but favorable group triggers lacked the source and timeframe required for volume recording. A failure rolled back that source’s watches. The private pause marker could remain after missing history returned.
@@ -58,7 +81,7 @@ The standalone application in this checkout is separate.
   of queued or delivered messages. Existing score refresh, feedback, dismissal,
   identity, scanning, storage and routing logic are unchanged.
 * This patch does not add a trend to RSI, trend pullbacks or other strategies.
-  NEAR RSI and NEAR trend pullbacks can still show Wyckoff through
+  Until the swing caption rollout above, NEAR RSI and trend pullbacks show Wyckoff through
   `platform_app.message` and `trend_pin_bars.message`. No indicator vote
   line is added.
 
@@ -615,7 +638,7 @@ category is enabled. A real Kraken 15m example closing on 2026-11-21 at 17:45
 Israel time was reviewed with `Wyckoff stage (estimated): Markup`; the estimate
 used only history available at that close, including Kraken volume.
 
-### Wyckoff stage annotation
+### Wyckoff stage annotation (historical display before swing caption rollout)
 
 NEAR RSI and pin-bar findings save an informational estimate from the same frame,
 using only candles closed by the signal's timestamp. Where retained (see the

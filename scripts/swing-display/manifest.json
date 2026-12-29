@@ -1,0 +1,14 @@
+{
+  "scanner/near_alerts.py": {
+    "before": "a58c3775a7dd9e5addf957a0a16c5c43fb83d6055a30f77741400e909b95ee60",
+    "after": "c5f64e1ea70051e9d3aa2a97271ae0f63d033cdae085b6653dfaa2717535f8b3"
+  },
+  "scanner/trend_pin_bars.py": {
+    "before": "39a00a9684e758fda5cb507e3147f721e0c972739fca425c6199210e811a77c1",
+    "after": "7e70e92d9c5650efce4a9b93242ed1f62d02b323ce37b36ecfa092e4d3b58860"
+  },
+  "scanner/platform_app.py": {
+    "before": "a4564d3ad7c2c19ce80c991f9071735b4a44139f1c7df062e348a523087052aa",
+    "after": "e6488ae11c68dfd92047fcfec30d35d389b163ef8bfbdf2dd3ed568976e82e2a"
+  }
+}

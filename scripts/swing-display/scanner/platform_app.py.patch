@@ -1,0 +1,19 @@
+--- a/scanner/platform_app.py
++++ b/scanner/platform_app.py
+@@ -191,13 +191,14 @@
+         timing += f"\nDetected: {stamp(payload['detected_at'])}"
+     if not provisional:
+         timing += f"\nConfirmed: {stamp(payload['confirmed_at'])}"
+-    from wyckoff_context import line as wyckoff_line
++    from near_alerts import swing_line
++    trend = swing_line(payload) if 'display_swing' in payload or payload.get('wyckoff') else ''
+     return (f"{payload['direction'].upper()} {'Hidden ' if payload.get('divergence_type') == 'hidden' else ''}RSI divergence{' · candle closed' if provisional else ' · structurally confirmed'}\n"
+             f"{payload['symbol']} · {payload['timeframe']}\n"
+             f"Price: {payload['price1']:g} → {payload['price2']:g}\n"
+             f"RSI({payload['rules']['rsi_period']}): {payload['rsi1']:.2f} → {payload['rsi2']:.2f}\n"
+             f"{'Lower' if payload['direction'] == 'bullish' else 'Upper'} BB touch: {payload['band2']:g}\n"
+-            f"{timing}" + wyckoff_line(payload))
++            f"{timing}" + trend)
+
+
+ def telegram_connection_error(exc):
