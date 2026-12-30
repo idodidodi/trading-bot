@@ -56,6 +56,28 @@ class DigestTests(PostgresTestCase):
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM stock_report_runs WHERE state='sent'").fetchone()[0],2)
 
+    def test_market_section_frozen_across_retry_and_late_custom(self):
+        import json
+        config = dict(stock_reports=dict(enabled=True), assets=[dict(id='DAX')])
+        with self.store.connect() as db:
+            db.execute('INSERT INTO managed_config VALUES(1,1,1,%s)',(json.dumps(config),))
+        with patch('custom_stock_reports.run_due'):
+            self.execute()
+        with patch('periodic_markets.section',return_value='Indices & Commodities\nS&P 500 index') as calc:
+            self.telegram.side_effect=OSError()
+            digest.flush(self.store,self.start+1800)
+            body=self.telegram.call_args.args[-1]
+            self.assertEqual(body.count('Indices &amp; Commodities'),1)
+            self.assertIn('Indices & Commodities',self.email.call_args.args[2])
+            self.assertIn('S&amp;P 500 index',self.email.call_args.kwargs['html'])
+            self.telegram.side_effect=None
+            digest.flush(self.store,self.start+2101)
+            self.assertEqual(body,self.telegram.call_args.args[-1])
+            self.execute()
+            digest.flush(self.store,self.start+2102)
+            self.assertNotIn('Indices',self.telegram.call_args.args[-1])
+            calc.assert_called_once()
+
     def test_timeout_and_late_custom(self):
         with patch('custom_stock_reports.run_due'):
             self.execute()

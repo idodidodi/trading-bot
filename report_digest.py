@@ -44,6 +44,9 @@ def group_ready(store, now):
                          for r in group.values())
             if pending and now < cutoff:
                 continue
+            from periodic_markets import freeze
+            if not freeze(db, group, prior, now):
+                continue
             batch = hashlib.sha256('\n'.join(keys).encode()).hexdigest()
             db.execute('INSERT INTO report_digests(id,runs,pending,created) VALUES(%s,%s,%s,%s)',
                        (batch, keys, pending, now))
@@ -132,6 +135,13 @@ def render(runs, urls, pending, has_txt):
         if reports:
             details.append(f'<h3>{escape(title)} · Reports</h3>')
             details.extend(reports)
+    for run in runs:
+        section = run.get('periodic_markets')
+        if section:
+            heading, *items = section.splitlines()
+            lines.extend(['\n<b>' + escape(heading) + '</b>', *map(escape, items)])
+            plain.append('\n' + section)
+            summaries.append('<h3>' + escape(heading) + '</h3>' + '<br>'.join(map(escape, items)))
     if not has_txt:
         lines.append('No matching watchlists to email.')
     if any('tradingview_symbols' in r and any(row['ticker'] not in r['tradingview_symbols']

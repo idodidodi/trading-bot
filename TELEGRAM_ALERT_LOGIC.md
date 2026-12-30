@@ -1,5 +1,42 @@
 # Telegram alert logic — canonical reference
 
+## Indices and commodities in periodic digests — last reviewed 2026-12-30
+
+Local change pending deployment. Production revision 71 applied 71 was read
+on December 30. The four Colmex instruments and Tiingo spot gold are enabled.
+The report-only Colmex snapshots have not been activated or verified live.
+
+When periodic digests are enabled, report_digest.group_ready calls
+periodic_markets.freeze once per scheduled job across the stock and custom
+batches. It saves the section with the run in the batching transaction.
+Retries reuse that text. A later partial batch does not repeat it.
+report_digest.render includes it in Telegram and existing plain and HTML
+watchlist email when sent. No new recipients, attachments, TradingView aliases,
+live signals, sounds, orders or changes to hourly gold scans. The separate
+00:10 UTC forex/crypto message remains unchanged.
+
+periodic_markets.section and evaluate use the scheduled stock detectors and
+frozen rules, including standard monthly Pin Bars with the custom schedule.
+Only confirmations on the latest eligible bar are shown. No-match, short
+history and unavailable data are distinct. Managed feed identity is required.
+Oil, DAX, S&P 500 index and Dollar Index use exact Colmex USOIL#, GER40#,
+SPX500# and USDINDEX# through the subscription-checked M1 snapshot and separate
+native ColmexReport D1 files. Gold uses only cached Tiingo XAU/USD. No fallback.
+
+period_bars uses closed UTC days as of the scheduled run. The daily stock
+digest normally shows the prior UTC date because the current day is open.
+Weeks start Monday and the Sunday report includes completed days through
+Saturday. Monthly reports use the preceding UTC month. The displayed date
+identifies the last included session. Missing trailing weekends, December 25
+and January 1 are allowed. Short historical gaps remain unfilled. Gaps over
+five days discard the earlier history. The first aggregated bucket is dropped.
+Weekly and monthly pre-close jobs add a provisional bar from the current day's
+closed Colmex minutes or cached gold hours through the original cutoff.
+Require a start within 90 minutes of UTC midnight and gaps and final lag of
+at most ten minutes. A missing Tiingo cutoff hour can defer batching up to
+ten minutes from the cutoff, bounded by expiry. Stock prices and schedules
+are unchanged. No intraday data after the cutoff enters that calculation.
+
 ## Daily forex and crypto Telegram report — last reviewed 2026-12-20
 
 Local change pending deployment. On December 20 production had five enabled
