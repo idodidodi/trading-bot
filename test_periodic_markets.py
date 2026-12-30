@@ -58,7 +58,7 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(weekly[-1].start,sunday-6*DAY)
         self.assertEqual(weekly[-1].end,sunday-2*DAY)
         with self.assertRaises(markets.Missing):
-            markets.period_bars(daily[:-1],[],dict(frame='weekly'),sunday,None,'DAX')
+            markets.period_bars(daily[:-1],[],dict(frame='weekly'),sunday,None,'SPX')
 
     def test_provisional_cutoff_and_delay(self):
         end=self.day+16*60*MINUTE
@@ -132,3 +132,38 @@ class MarketTests(unittest.TestCase):
             section.assert_not_called()
             self.assertTrue(markets.freeze(db,group,[],cutoff/1000+600))
             self.assertEqual(section.call_args.args[2]['cutoff'],cutoff)
+
+    def test_german_holidays_preserve_native_history_without_synthetic_prices(self):
+        christmas_eve=self.day-6*DAY
+        daily=bars(christmas_eve-365*DAY,2000)+bars(christmas_eve,360)
+        weekly=markets.period_bars(daily,[],dict(frame='weekly'),christmas_eve+3*DAY,None,'DAX')
+        self.assertEqual(weekly[-1].end,christmas_eve)
+        self.assertGreater(len(weekly),300)
+        for frame in ('weekly','monthly'):
+            result=markets.period_bars(daily,[],dict(frame=frame),christmas_eve,
+                                       christmas_eve+16*60*MINUTE,'DAX')
+            self.assertGreater(len(result),64)
+            self.assertEqual(result[-1].end,christmas_eve)
+            with self.assertRaises(markets.Missing):
+                markets.period_bars(daily,[],dict(frame=frame),christmas_eve,
+                                    christmas_eve+16*60*MINUTE,'SPX')
+
+    def test_oil_replay_requires_contiguous_closed_hours(self):
+        times=range(self.day+60*MINUTE,self.day+20*60*MINUTE,60*MINUTE)
+        hours=[Candle(t,t+60*MINUTE,10,12,9,11) for t in times]
+        cutoff=self.day+19*60*MINUTE
+        def monthly(rows):
+            return markets.period_bars(bars(self.day),rows,dict(frame='monthly'),self.day,cutoff,'USOIL')
+        self.assertEqual(monthly(hours)[-1].end,cutoff)
+        with self.assertRaises(markets.Missing):
+            monthly(hours[:2]+hours[3:])
+
+    def test_dax_rsi_pb_uses_calendar_following_bar_only(self):
+        run=dict(self.run_data,strategies=['rsi-pb'])
+        daily=bars(self.day)
+        with patch('rsi_pb.setups',return_value=[dict(pivot2=daily[-2].start)]) as setups, \
+             patch('rsi_pb.qualify',return_value=dict(confirmed_at=self.day,direction='bullish')) as qualify:
+            self.assertIn('bullish',markets.evaluate(self.assets['DAX'],'colmex:Colmex-MT4:GER40#',daily,run))
+            qualify.assert_called_once()
+            self.assertIn('no matches',markets.evaluate(self.assets['DAX'],'feed',daily[:-2]+daily[-1:],run))
+            setups.assert_called_once()

@@ -26,6 +26,18 @@ def utc(ms):
     return datetime.fromtimestamp(ms / 1000, timezone.utc)
 
 
+def dax_closure(asset, stamp):
+    # GER40# native D1 history 2018–2026 has no bars on these dates.
+    date = utc(stamp)
+    return asset == 'DAX' and date.month == 12 and date.day in (24, 25, 26, 31)
+
+
+def closed_date(asset, stamp):
+    date = utc(stamp)
+    return (date.weekday() >= 5 or (date.month, date.day) in ((12,25), (1,1))
+            or dax_closure(asset, stamp))
+
+
 def combine(start, bars):
     from scanner import Candle
     return Candle(start, bars[-1].end, bars[0].open, max(b.high for b in bars),
@@ -62,6 +74,22 @@ def colmex(asset, now, day, cutoff):
              if t*1000+DAY <= day]
     minutes = []
     if cutoff:
+        # Older oil replays can predate MT4's short minute buffer. Only
+        # accept native hours from the same subscription, before the cutoff.
+        if symbol == 'USOIL#' and live['candles'][0][0]*1000 >= cutoff:
+            hourly = reader.read_json(folder / f'ColmexHistory-{symbol}-3600.json')
+            required = dict(expected, period_seconds=3600)
+            if (any(hourly.get(k) != v for k,v in required.items())
+                    or type(hourly['exported_at_utc']) is not int
+                    or not -5 <= now-hourly['exported_at_utc'] <= 120):
+                raise Missing('stale or mismatched hourly export')
+            hours = history.validate_rows(hourly['candles'], 3600)
+            if (not hours or hourly['count'] != len(hours)
+                    or not hours[-1][0] < hourly['current_bar_server_time'] <= now+5):
+                raise Missing('invalid hourly history')
+            selected = [r for r in hours if day <= r[0]*1000 and (r[0]+3600)*1000 <= cutoff]
+            history.verify_utc(selected, 3600, policy)
+            return daily, [Candle(t*1000,(t+3600)*1000,o,h,l,c) for t,o,h,l,c,_ in selected]
         selected = [r for r in live['candles'] if day <= r[0]*1000 < cutoff]
         history.verify_utc(selected, 60, policy)
         minutes = [Candle(t*1000,t*1000+MINUTE,o,h,l,c) for t,o,h,l,c,_ in selected]
@@ -84,8 +112,7 @@ def period_bars(daily, intra, run, day, cutoff, asset):
         raise Missing('unaligned daily history')
     latest = day-DAY
     while daily and latest > daily[-1].start:
-        date = utc(latest)
-        if date.weekday() < 5 and (date.month, date.day) not in ((12,25), (1,1)):
+        if not closed_date(asset, latest):
             raise Missing('latest candle unavailable')
         latest -= DAY
     if not daily or daily[-1].start != latest:
@@ -93,14 +120,23 @@ def period_bars(daily, intra, run, day, cutoff, asset):
     # Discard history before extended feed outages. Keep actual broker bars
     # across short closures, with no inserted flat or interpolated sessions.
     for i in range(len(daily)-1, 0, -1):
-        if daily[i].start-daily[i-1].start > 5*DAY:
+        gap = range(daily[i-1].end, daily[i].start, DAY)
+        if len(gap) >= 5 and not all(closed_date(asset, t) for t in gap):
             daily = daily[i:]
             break
-    if cutoff:
+    if cutoff and not intra and dax_closure(asset, day):
+        # A US pre-close job can fall on a German holiday. Retain the
+        # latest actual close within that week/month, never a synthetic bar.
+        previous, current = utc(latest), utc(day)
+        if (run['frame'] == 'weekly' and previous.isocalendar()[:2] != current.isocalendar()[:2]
+                or run['frame'] == 'monthly' and previous.month != current.month):
+            raise Missing('no trading session this period')
+    elif cutoff:
         intra = check_candles(intra, cutoff)
         # Some instruments start after midnight. Require the opening window,
         # bounded gaps and a recent final observation, never a post-cutoff price.
-        step = 60*MINUTE if asset == 'XAUUSD' else MINUTE
+        oil_hours = asset == 'USOIL' and intra and intra[0].end-intra[0].start == 60*MINUTE
+        step = 60*MINUTE if asset == 'XAUUSD' or oil_hours else MINUTE
         if (not intra or intra[0].start < day or intra[0].start > day+90*MINUTE
                 or any(b.end-b.start != step for b in intra)
                 or any(b.start-a.end > 10*MINUTE for a,b in zip(intra,intra[1:]))
@@ -134,7 +170,22 @@ def evaluate(asset, feed, bars, run):
         if key == 'rsi':
             signals = module.detect(*args, run['frame'], provisional=True)
         elif key == 'rsi-pb':
-            signals = module.detect(*args, asset['id'], run['frame'], asset)
+            # The live GER40 session clock uses Berlin openings. Report
+            # candles have UTC calendar starts, including weekly/monthly.
+            # Qualify only the immediately preceding setup, skipping known
+            # daily closures but never jumping over a missing trading day.
+            previous, last = bars[-2:]
+            expected = module.next_start(previous, run['frame'])
+            if run['frame'] == 'daily':
+                while expected < last.start and closed_date(asset['id'], expected):
+                    expected += DAY
+            signals = []
+            if expected == last.start:
+                for setup in module.setups(*args, asset['id'], run['frame']):
+                    if setup['pivot2'] == previous.start:
+                        match = module.qualify(setup, last)
+                        if match:
+                            signals.append(match)
         else:
             signals = module.detect(*args, asset['id'], run['frame'])
         directions = {s['direction'] for s in signals if s['confirmed_at'] == bars[-1].end}
@@ -166,8 +217,11 @@ def section(db, assets, run, now):
             bars = period_bars(*data, run, day, cutoff, key)
             if not bars:
                 raise Missing('insufficient history')
-            date = utc(bars[-1].end if partial else bars[-1].end-1)
-            stamp = date.strftime('%d %b %H:%M' if partial else '%d %b')
+            holiday = partial and bars[-1].end <= day
+            date = utc(bars[-1].end if partial and not holiday else bars[-1].end-1)
+            stamp = date.strftime('%d %b %H:%M' if partial and not holiday else '%d %b')
+            if holiday:
+                stamp += ' (market closed)'
             result = stamp + ' · ' + evaluate(asset, feed, bars[-300:], run)
         except Missing as exc:
             result = str(exc)

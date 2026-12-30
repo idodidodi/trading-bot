@@ -17,7 +17,10 @@ live signals, sounds, orders or changes to hourly gold scans. The separate
 
 periodic_markets.section and evaluate use the scheduled stock detectors and
 frozen rules, including standard monthly Pin Bars with the custom schedule.
-Only confirmations on the latest eligible bar are shown. No-match, short
+Only confirmations on the latest eligible bar are shown. RSI + PB uses
+the existing setups and qualification on consecutive UTC report buckets,
+skipping recognized daily closures. The live GER40 session clock applies
+only to scanner candles. No-match, short
 history and unavailable data are distinct. Managed feed identity is required.
 Oil, DAX, S&P 500 index and Dollar Index use exact Colmex USOIL#, GER40#,
 SPX500# and USDINDEX# through the subscription-checked M1 snapshot and separate
@@ -28,10 +31,15 @@ digest normally shows the prior UTC date because the current day is open.
 Weeks start Monday and the Sunday report includes completed days through
 Saturday. Monthly reports use the preceding UTC month. The displayed date
 identifies the last included session. Missing trailing weekends, December 25
-and January 1 are allowed. Short historical gaps remain unfilled. Gaps over
-five days discard the earlier history. The first aggregated bucket is dropped.
+and January 1 are allowed. Colmex GER40# also observes December 24, 26
+and 31 in its exported history. On those closures, preliminary reports use
+the last available close in the same period and label the market closed.
+Short historical gaps remain unfilled. Gaps over five days discard earlier
+history unless every missing date is a recognized closure. The first aggregated bucket is dropped.
 Weekly and monthly pre-close jobs add a provisional bar from the current day's
 closed Colmex minutes or cached gold hours through the original cutoff.
+Oil replays predating retained minutes can use the same subscription’s
+native closed H1 bars with the same cutoff and continuity checks.
 Require a start within 90 minutes of UTC midnight and gaps and final lag of
 at most ten minutes. A missing Tiingo cutoff hour can defer batching up to
 ten minutes from the cutoff, bounded by expiry. Stock prices and schedules
